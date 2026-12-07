@@ -1,0 +1,6 @@
+- [x] Inspecter les parties follow (toggleFollow / rendu boutons / modal) dans `CourtUp_Project/index.html`
+- [x] Fixer le bug qui empêche l’affichage de l’historique : `renderMsgs` utilisait `cid` hors de sa portée (corrigé)
+- [x] Mettre à jour le rendu de la conversation via fix crash + sécurité `if(!cid) return;`
+- [x] Ajouter l’état “suivi/désuivi” (au moins animation) sur les boutons follow
+- [ ] Mettre à jour les boutons après `toggleFollow` (refresh UI)
+- [ ] Tester : ouvrir une ancienne conversation + suivre/désuivre puis vérifier l’animation et l’icône
