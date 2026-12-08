@@ -351,7 +351,7 @@ function freeProposal(t, geo, tags, used) {
   let name;
   if (osmName) name = SELF.test(osmName) ? osmName : `${kind} ${ofPlace(osmName)}`;
   else if (place) name = SELF.test(place) ? place : `${kind} ${ofPlace(place)}`;
-  else if (geo.quartier) name = `${kind} ${ofPlace(geo.quartier)}`;
+  else if (geo.quartier) name = `${kind} – ${geo.quartier}`;
   else if (street) name = `${kind} ${ofPlace(street)}`;
   else if (geo.city) name = `${kind} – ${geo.city}`;
   else return null;
@@ -416,14 +416,21 @@ async function equipmentsOf(code) {
   return out.filter(e => e.equip_type_name !== 'Terrain mixte' || /basket/i.test(e.equip_nom || ''));
 }
 const POI_OK = /parc|jardin|square|espace vert|enseignement|[eé]cole|coll[eè]ge|lyc[eé]e|universit|stade|sport|gymnase|terrain|loisir|aire de jeux|base de plein air|camping|cit[eé]|r[eé]sidence/i;
+/* Un nom de lieu n'est retenu que s'il contient un vrai nom propre (pas « Petit terrain multi-sports ») */
+const PLACE_GENERIC = /\b(petits?|grands?|terrains?|multi-?sports?|sports?|de|du|des|la|le|les|l|d|football|foot|tennis|rugby|p[eé]tanque|boules?|boulodrome|handball|volley(-?ball)?|skate(park)?|basket(-?ball)?|city|stade|aire|jeux|loisirs?|espace|vert|plateau|eps|sportifs?|parking|salle|gymnase|parc|jardin|square|groupe|scolaire|[eé]cole|coll[eè]ge|lyc[eé]e|maternelle|[eé]l[eé]mentaire|primaire|complexe|centre|public|municipale?|\d+)\b/gi;
+const hasProperName = nm => nm.replace(PLACE_GENERIC, ' ').replace(/[^\p{L}]+/gu, '').length >= 3;
 async function poiNear(lat, lng) {
-  const r = await jget(`${FR.poi}?lon=${lng}&lat=${lat}&index=poi&limit=15`);
-  let place = '', placeKind = '', quartier = '';
+  const r = await jget(`${FR.poi}?lon=${lng}&lat=${lat}&index=poi&limit=20`);
+  let place = '', placeKind = '', quartier = '', best = Infinity;
   for (const f of r.features || []) {
-    const p = f.properties || {}, cats = (p.category || []).join(' '), nm = p.toponym || (p.name || [])[0] || '';
+    const p = f.properties || {}, cats = (p.category || []).join(' ').toLowerCase(), nm = titleFix(p.toponym || (p.name || [])[0] || '');
     if (!nm) continue;
     if (!quartier && /quartier/.test(cats) && p.distance < 1500) quartier = nm;
-    if (!place && p.distance <= 130 && POI_OK.test(cats) && !/quartier|transport|culte|lieu-dit/.test(cats) && !GENERIC_RE.test(nm)) { place = nm; placeKind = (p.category || [])[0] || ''; }
+    if (p.distance > 140 || /quartier|transport|culte|lieu-dit|commerce|sant[eé]/.test(cats) || !POI_OK.test(cats) || GENERIC_RE.test(nm) || !hasProperName(nm)) continue;
+    // écoles et parcs d'abord, puis équipements sportifs nommés, à distance égale
+    const prio = /enseignement|[eé]cole|coll[eè]ge|lyc[eé]e|parc|jardin|square|espace vert/.test(cats) ? 0 : /sport|stade|gymnase/.test(cats) ? 40 : 80;
+    const score = prio + p.distance;
+    if (score < best) { best = score; place = nm; placeKind = (p.category || [])[0] || ''; }
   }
   return { place, placeKind, quartier };
 }
@@ -440,7 +447,7 @@ const titleFix = s => {
        .replace(/\s(De|Du|Des|La|Le|Les|Et|Sur|Sous|En|Au|Aux)\s/g, w => w.toLowerCase())
        .replace(/\bPlateau EPS\b/gi, 'Plateau sportif').replace(/\s*\bCanton\s*\d+\b/gi, '');
   // noms communs en minuscules après le premier mot (« Terrain de basket du lycée Joffre »)
-  return s.replace(/(\S)(\s+)(Terrains?|Basket(?:-[Bb]all)?|Ball|City|Stade|Plateaux?|Multisports?|Sportifs?|Sportives?|Lyc[ée]e|Coll[èe]ge|[ÉE]cole|Parc|Jardin|Square|Complexe|Gymnase|Salle|Haut|Bas|Ext[ée]rieurs?|Couverts?|Groupe|Scolaire|Municipal|Municipale)\b/g, (m, a, sp, w) => a + sp + w.toLowerCase());
+  return s.replace(/(\S)(\s+)(Terrains?|Basket(?:-[Bb]all)?|Ball|City|Stade|Plateaux?|Multisports?|Sportifs?|Sportives?|Lyc[ée]e|Coll[èe]ge|[ÉE]cole|Parc|Jardin|Square|Complexe|Gymnase|Salle|Haut|Bas|Ext[ée]rieurs?|Couverts?|Groupe|Scolaire|Municipal|Municipale|Maternelle|[ÉE]l[ée]mentaire|Primaire|Historique|Public|Publique)\b/g, (m, a, sp, w) => a + sp + w.toLowerCase());
 };
 const EQ_GENERIC = /\b(terrains?|de|du|des|la|le|basket|basket-?ball|ball|city|stade|citystade|city-stade|multisports?|multi|sports?|plateau|plateaux|eps|sportifs?|ext[eé]rieurs?|couverts?|aire|jeux|n°|no|num[eé]ro|petit|grand|\d+)\b/gi;
 const KIND_ES = { 'Multisports/City-stades': 'City stade', 'Terrain de basket-ball': 'Terrain de basket', 'Plateau EPS': 'Plateau sportif', 'Salle multisports (gymnase)': 'Gymnase', 'Terrain mixte': 'Terrain de basket' };
