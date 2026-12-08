@@ -4,13 +4,15 @@ service firebase.storage {
   match /b/{bucket}/o {
     match /{folder}/{file} {
       allow read: if true;
-      // chacun n'écrit que des fichiers préfixés par son uid, images ou vidéos, 80 Mo max
+      // chacun n'écrit que des fichiers préfixés par son uid : shorts 260 Mo, médias de chat 105 Mo, sons de story 16 Mo (audio), le reste 80 Mo
       allow create: if request.auth != null
         && request.auth.token.firebase.sign_in_provider != 'anonymous'
-        && folder in ['posts', 'shorts', 'stories', 'avatars', 'courts']
+        && folder in ['posts', 'shorts', 'stories', 'avatars', 'courts', 'chat', 'music']
         && file.matches(request.auth.uid + '_.*')
-        && request.resource.size < 80 * 1024 * 1024
-        && (request.resource.contentType.matches('image/.*') || request.resource.contentType.matches('video/.*'));
+        && request.resource.size < (folder == 'shorts' ? 260 : folder == 'chat' ? 105 : folder == 'music' ? 16 : 80) * 1024 * 1024
+        && (folder == 'music'
+              ? request.resource.contentType.matches('audio/.*')
+              : (request.resource.contentType.matches('image/.*') || request.resource.contentType.matches('video/.*')));
       allow delete: if request.auth != null && file.matches(request.auth.uid + '_.*');
     }
   }

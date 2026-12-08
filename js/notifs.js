@@ -10,6 +10,7 @@ const NOTIF_STYLE = {
   match: ['fa-basketball', 'var(--ball)', 'nMatch'],
   match_leave: ['fa-person-walking-arrow-right', 'var(--yellow)', 'nMatch'],
   match_chat: ['fa-comments', 'var(--ball)', 'nMatch'],
+  friend_post: ['fa-user-group', '#FF4D8D', 'nFriends'],
   court_arrival: ['fa-location-dot', 'var(--green)', 'nMatch'],
   admin_court: ['fa-map-pin', 'var(--yellow)', null],
   broadcast: ['fa-bullhorn', 'var(--ball)', null],
@@ -22,6 +23,7 @@ function notifText(n) {
     case 'like': return `${who} a aimé ta publication${n.preview ? ` : « ${esc(n.preview)} »` : ''}`;
     case 'comment': return `${who} a commenté : « ${esc(n.preview || '')} »`;
     case 'mention': return `${who} t'a mentionné dans une publication`;
+    case 'friend_post': return `${(FRIEND_KIND[n.kind] || [])[1] || '🆕'} ${who} ${esc((FRIEND_KIND[n.kind] || ['a publié'])[0])}${n.preview ? ` : « ${esc(n.preview)} »` : ''}`;
     case 'court_arrival': return `${who} est sur le terrain <b>${esc(n.courtName || '')}</b>`;
     case 'match_leave': return `<b>${esc(n.matchTitle || 'Match')}</b><br>${esc(n.body || '')}`;
     case 'match_chat': return `<b>${esc(n.matchTitle || 'Discussion du match')}</b><br>${esc(n.body || '')}`;
@@ -35,7 +37,8 @@ function listenNotifs() {
   if (S.isGuest) return;
   const unsub = db.collection('notifications').where('toId', '==', S.uid).limit(150).onSnapshot(snap => {
     const prev = new Set(S.notifs.map(n => n.id));
-    S.notifs = snap.docs.map(d => ({ id: d.id, ...d.data({ serverTimestamps: 'estimate' }) }))
+    const hideFriends = lsGet('cu_prefs', {}).nFriends === false;
+    S.notifs = snap.docs.map(d => ({ id: d.id, ...d.data({ serverTimestamps: 'estimate' }) })).filter(n => !(hideFriends && n.type === 'friend_post'))
       .sort((a, b) => (toDate(b.createdAt) || 0) - (toDate(a.createdAt) || 0));
     const unread = S.notifs.filter(n => !n.read).length;
     setDot('notif-count', unread);
@@ -89,6 +92,7 @@ A.openNotif = async el => {
         return toast('Cette publication a été supprimée', 'ℹ️');
       }
       return go('home');
+    case 'friend_post': return openFriendPost(n);
     case 'message': return openChat(n.fromId, n.fromName, n.fromAvatar);
     case 'match': case 'match_leave': return n.matchId && matches.find(x => x.id === n.matchId) ? A.openMatch({ dataset: { id: n.matchId } }) : go('matches');
     case 'match_chat': return openCourtChat(n.chatId || 'match_' + n.matchId, n.matchTitle || 'Match', true);
@@ -97,6 +101,23 @@ A.openNotif = async el => {
     default: renderNotifs();
   }
 };
+async function openFriendPost(n) {
+  if (n.kind === 'story') {
+    const g = storyGroups.find(x => x[0].authorId === n.fromId);
+    return g ? openStoryViewer(g, 0) : toast('Cette story a expiré', 'ℹ️');
+  }
+  if (n.kind === 'match') return n.matchId && matches.find(x => x.id === n.matchId) ? A.openMatch({ dataset: { id: n.matchId } }) : go('matches');
+  if (n.kind === 'short') {
+    go('shorts');
+    return setTimeout(() => { const s = $(`#shorts .short[data-id="${n.postId}"]`); if (s) s.scrollIntoView(); }, 700);
+  }
+  if (n.postId) {
+    const d = await db.collection('feed').doc(n.postId).get().catch(() => null);
+    if (d && d.exists) { postCache[n.postId] = d.data(); return A.openPostSheet({ dataset: { id: n.postId } }); }
+    return toast('Cette publication a été supprimée', 'ℹ️');
+  }
+  openProfile(n.fromId);
+}
 A.readAllNotifs = async () => {
   const unread = S.notifs.filter(n => !n.read); if (!unread.length) return toast('Tout est déjà lu', '✓');
   const b = db.batch(); unread.slice(0, 450).forEach(n => b.update(db.collection('notifications').doc(n.id), { read: true }));

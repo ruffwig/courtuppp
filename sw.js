@@ -2,12 +2,12 @@
    - Pages et code : réseau d'abord (mises à jour immédiates), cache en secours hors ligne
    - Bibliothèques (Firebase, Leaflet, polices, icônes) : cache d'abord
    - Jamais en cache : tuiles de carte, données Firebase, API */
-const VERSION = 'courtup-v8.1.0';
+const VERSION = 'courtup-v8.2.0';
 const LIBS = VERSION + '-libs';
 const SHELL = [
   './', './index.html', './css/style.css', './manifest.json',
   './js/config.js', './js/core.js', './js/auth.js', './js/feed.js', './js/map.js', './js/matches.js',
-  './js/messages.js', './js/profile.js', './js/notifs.js', './js/admin.js', './js/hub.js', './js/calls.js', './js/ai.js', './js/app.js',
+  './js/messages.js', './js/profile.js', './js/notifs.js', './js/admin.js', './js/hub.js', './js/beats.js', './js/moderation.js', './js/calls.js', './js/ai.js', './js/app.js',
   './icons/icon.svg', './icons/icon-192.png', './icons/court-default.jpg'
 ];
 self.addEventListener('install', e => {
@@ -17,12 +17,12 @@ self.addEventListener('activate', e => {
   // supprime tous les anciens caches (dont les tuiles accumulées par les versions précédentes)
   e.waitUntil(caches.keys().then(keys => Promise.all(keys.filter(k => k !== VERSION && k !== LIBS).map(k => caches.delete(k)))).then(() => self.clients.claim()));
 });
-const LIB_RE = /fonts\.(googleapis|gstatic)\.com|cdnjs\.cloudflare\.com|unpkg\.com\/leaflet|gstatic\.com\/firebasejs/;
+const LIB_RE = /fonts\.(googleapis|gstatic)\.com|cdnjs\.cloudflare\.com|unpkg\.com\/leaflet|gstatic\.com\/firebasejs|cdn\.jsdelivr\.net\/npm\/@tensorflow|\/models\/nsfw\//;
 self.addEventListener('fetch', e => {
   const req = e.request;
   if (req.method !== 'GET') return;
   const url = new URL(req.url);
-  if (url.origin === self.location.origin) {
+  if (url.origin === self.location.origin && !LIB_RE.test(req.url)) {
     e.respondWith(fetch(req, { cache: 'no-cache' }).then(res => {
       if (res.ok) { const copy = res.clone(); caches.open(VERSION).then(c => c.put(req, copy)); }
       return res;

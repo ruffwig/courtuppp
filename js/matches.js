@@ -216,7 +216,7 @@ function openCreateMatch(preset = {}) {
         creatorId: S.uid, createdBy: S.uid, createdByName: S.name, createdAt: TS(),
         expireAt: when ? new Date(when.getTime() + dur * 60000) : new Date(Date.now() + 24 * 3600e3)
       });
-      (S.me.followers || []).slice(0, 300).forEach(fid => notify(fid, { type: 'match', matchId: ref.id, title: 'Nouveau match', body: `${S.name} organise « ${title} » à ${loc}` }));
+      notifyFollowers('match', { matchId: ref.id, matchTitle: title, preview: `« ${title} » à ${loc}` });
       sh.close(); toast('Match publié !', '📣'); addXP(20, 'Match créé');
       go('matches');
     } catch (err) { btnBusy(e.currentTarget, false); toastErr('Publication impossible', err); }

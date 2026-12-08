@@ -341,7 +341,7 @@ async function adminPlayerActions(pid) {
 window.adminPlayerActions = adminPlayerActions;
 
 /* ───────── Signalements ───────── */
-const REPORT_ICO = { player: '👤', post: '📝', court: '📍', story: '📸', chat: '💬' };
+const REPORT_ICO = { player: '👤', post: '📝', court: '📍', story: '📸', chat: '💬', media: '🖼️', media_auto: '🛡️' };
 function adminReportsView(body) {
   if (!adminReports.length) { body.innerHTML = `<div class="empty"><div class="empty-ico">🛡️</div><b>Aucun signalement ouvert</b>La communauté se tient bien.</div>`; return; }
   body.innerHTML = adminReports.map(r => `<div class="adm-card">
@@ -349,10 +349,12 @@ function adminReportsView(body) {
       <div style="flex:1;min-width:0"><b>${esc(r.reason || 'Signalement')}</b>
         <div style="color:var(--muted);font-size:13.5px">Concerne ${esc(r.targetName || r.targetId || '?')}, signalé par ${esc(r.reporterName || '?')} ${relTime(r.createdAt)}</div>
         ${r.details ? `<p style="margin-top:6px;font-size:14px">${esc(r.details)}</p>` : ''}
-        ${r.preview ? `<p style="margin-top:6px;font-size:14px;padding:8px 10px;border-radius:10px;background:var(--surface-2)">${esc(r.preview)}</p>` : ''}</div></div>
+        ${r.preview ? `<p style="margin-top:6px;font-size:14px;padding:8px 10px;border-radius:10px;background:var(--surface-2)">${esc(r.preview)}</p>` : ''}
+        ${r.mediaUrl && safeUrl(r.mediaUrl) ? (r.mediaType === 'video' ? `<video class="adm-media" src="${esc(safeUrl(r.mediaUrl))}#t=0.1" preload="metadata" onclick="this.classList.toggle('show')"></video>` : `<img class="adm-media" src="${esc(safeUrl(r.mediaUrl))}" alt="" onclick="this.classList.toggle('show')">`) + '<div style="font-size:11.5px;color:var(--faint)">Flouté : touche pour afficher</div>' : ''}</div></div>
     <div class="adm-actions">
       <button class="btn btn-ghost btn-sm" data-act="reportView" data-id="${r.id}"><i class="fa-solid fa-eye"></i> Voir</button>
       ${r.type === 'post' ? `<button class="btn btn-danger btn-sm" data-act="reportDeletePost" data-id="${r.id}"><i class="fa-solid fa-trash"></i> Supprimer le post</button>` : ''}
+      ${r.msgPath ? `<button class="btn btn-danger btn-sm" data-act="reportDeleteMsg" data-id="${r.id}"><i class="fa-solid fa-trash"></i> Supprimer le message</button>` : ''}
       ${r.type === 'story' ? `<button class="btn btn-danger btn-sm" data-act="reportDeleteStory" data-id="${r.id}"><i class="fa-solid fa-trash"></i> Supprimer la story</button>` : ''}
       ${r.authorId || r.type === 'player' ? `<button class="btn btn-ghost btn-sm" data-act="reportUser" data-id="${r.id}"><i class="fa-solid fa-gavel"></i> Sanctionner</button>` : ''}
       <button class="btn btn-green btn-sm" data-act="reportResolve" data-id="${r.id}"><i class="fa-solid fa-check"></i> Traité</button>
@@ -362,6 +364,8 @@ const repById = id => adminReports.find(r => r.id === id) || {};
 A.reportView = async el => {
   const r = repById(el.dataset.id);
   if (r.type === 'player') return openProfile(r.targetId);
+  if (r.type === 'media' && r.mediaUrl) return r.mediaType === 'video' ? window.open(r.mediaUrl, '_blank', 'noopener') : lightbox(r.mediaUrl);
+  if (r.type === 'media_auto') return openProfile(r.authorId);
   if (r.type === 'court') return openCourtById(r.targetId);
   if (r.type === 'chat') return openCourtChat(r.targetId, r.targetName, r.targetId.startsWith('match_'));
   if (r.type === 'post') { const d = await db.collection('feed').doc(r.postId || r.targetId).get().catch(() => null); if (d && d.exists) { postCache[d.id] = d.data(); A.openPostSheet({ dataset: { id: d.id } }); } else toast('Publication déjà supprimée', 'ℹ️'); return; }
@@ -378,6 +382,11 @@ A.reportDeletePost = async el => {
 A.reportDeleteStory = async el => {
   const r = repById(el.dataset.id);
   try { await db.collection('stories').doc(r.targetId).delete(); await resolveReport(r, 'Story supprimée'); } catch (e) { toastErr('Suppression impossible', e); }
+};
+A.reportDeleteMsg = async el => {
+  const r = repById(el.dataset.id);
+  if (!/^(conversations|courtChats)\/[\w-]+\/messages\/[\w-]+$/.test(r.msgPath || '')) return toast('Message introuvable', 'ℹ️');
+  try { await db.doc(r.msgPath).delete(); await resolveReport(r, 'Message supprimé'); } catch (e) { toastErr('Suppression impossible', e); }
 };
 A.reportUser = el => { const r = repById(el.dataset.id); adminPlayerActions(r.type === 'player' ? r.targetId : r.authorId); };
 A.reportResolve = el => resolveReport(repById(el.dataset.id), 'Signalement traité');

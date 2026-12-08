@@ -356,6 +356,30 @@ function notify(toId, data) {
     read: false, seen: false, createdAt: TS(), ...data
   }).catch(() => {});
 }
+/** Prévient mes abonnés d'une nouvelle publication (post, short, story, sondage, match) */
+const FRIEND_KIND = {
+  post: ['a publié une photo', '📸'], video: ['a publié une vidéo', '🎥'], text: ['a publié un post', '📝'], short: ['a publié un short', '🎬'],
+  story: ['a ajouté une story', '⭕'], poll: ['a lancé un sondage', '📊'], match: ['organise un match', '🏀']
+};
+function notifyFollowers(kind, extra = {}) {
+  if (!S.uid || S.isGuest) return;
+  const ids = new Set(S.me && S.me.followers || []);
+  S.players.forEach(p => { if ((p.following || []).includes(S.uid)) ids.add(p.id); });
+  ids.delete(S.uid);
+  // anti-spam : une seule alerte par type toutes les 10 min (stories en rafale…)
+  const key = 'cu_fn_' + kind; if (Date.now() - lsGet(key, 0) < 10 * 60000) return;
+  lsSet(key, Date.now());
+  const [verb] = FRIEND_KIND[kind] || ['a publié'];
+  const list = [...ids].slice(0, 400);
+  for (let i = 0; i < list.length; i += 400) {
+    const b = db.batch();
+    list.slice(i, i + 400).forEach(toId => b.set(db.collection('notifications').doc(), {
+      toId, fromId: S.uid, fromName: S.name, fromAvatar: S.avatar || '', read: false, seen: false, createdAt: TS(),
+      type: 'friend_post', kind, title: S.name + ' ' + verb, ...extra
+    }));
+    b.commit().catch(() => {});
+  }
+}
 function logAction(action, icon = '📌', extra = {}) {
   return db.collection('activity_logs').add({ action, icon, userId: S.uid, userName: S.name, createdAt: TS(), ...extra }).catch(() => {});
 }
@@ -405,15 +429,16 @@ const blobToDataURL = b => new Promise(r => { const f = new FileReader(); f.onlo
 async function uploadMedia(file, folder, onProgress) {
   const isImg = file.type.startsWith('image/');
   const isVid = file.type.startsWith('video/');
+  const isAud = file.type.startsWith('audio/');
   let blob = file;
   if (isImg && file.type !== 'image/gif') blob = await compressImage(file, folder === 'avatars' ? 400 : 1600, folder === 'avatars' ? .85 : .82);
   if (storage) {
     try {
-      const ext = isVid ? (file.name.split('.').pop() || 'mp4') : 'jpg';
+      const ext = isVid || isAud ? ((file.name.split('.').pop() || (isVid ? 'mp4' : 'mp3')).toLowerCase().replace(/[^a-z0-9]/g, '').slice(0, 5)) : 'jpg';
       const ref = storage.ref(`${folder}/${S.uid}_${Date.now()}_${Math.random().toString(36).slice(2, 7)}.${ext}`);
-      const task = ref.put(blob, { contentType: isVid ? file.type : 'image/jpeg' });
+      const task = ref.put(blob, { contentType: isVid || isAud ? file.type : 'image/jpeg' });
       await new Promise((res, rej) => task.on('state_changed', s => onProgress && onProgress(s.bytesTransferred / s.totalBytes), rej, res));
-      return { url: await task.snapshot.ref.getDownloadURL(), type: isVid ? 'video' : 'image' };
+      return { url: await task.snapshot.ref.getDownloadURL(), type: isVid ? 'video' : isAud ? 'audio' : 'image' };
     } catch (e) {
       console.warn('Upload Storage échoué', e);
       if (!isImg) throw e;

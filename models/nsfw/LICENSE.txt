@@ -1,0 +1,2 @@
+Modèle de détection de nudité MobileNetV2 (224 px) de NSFWJS / GantMan nsfw_model — licence MIT.
+https://github.com/infinitered/nsfwjs

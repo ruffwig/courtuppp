@@ -113,7 +113,7 @@ service cloud.firestore {
       match /messages/{mid} {
         allow read: if isMember() && me() in cid.split('_');
         allow create: if active() && me() in cid.split('_') && request.resource.data.from == me();
-        allow delete: if isMember() && resource.data.from == me();
+        allow delete: if (isMember() && resource.data.from == me()) || isAdmin();
       }
     }
 

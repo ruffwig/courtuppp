@@ -320,7 +320,8 @@ function openComposer(preset = {}) {
         if (im) data.imageUrl = im.url; if (v) data.videoUrl = v.url;
       }
       if (preset.courtId) { data.courtId = preset.courtId; data.courtName = preset.courtName; }
-      await db.collection('feed').add(data);
+      const ref = await db.collection('feed').add(data);
+      notifyFollowers(!media.length ? 'text' : media.some(m => m.type === 'image') ? 'post' : 'video', { postId: ref.id, preview: (data.text || '').slice(0, 80) });
       notifyMentions(text);
       sh.close(); toast('Publié !', '🔥'); addXP(5, 'Publication'); track('post');
     } catch (e) { btnBusy(btn, false); toastErr('Publication impossible', e); }
@@ -354,7 +355,8 @@ A.openPoll = () => {
     if (isOffensive(q + ' ' + opts.join(' '))) return toast('Le sondage contient un mot interdit', '🤖', 'err');
     btnBusy(e.currentTarget, true, 'Publication…');
     try {
-      await db.collection('feed').add({ authorId: S.uid, authorName: S.name, authorAvatar: S.avatar || '', type: 'poll', question: q, options: opts, votes: {}, totalVotes: 0, likes: {}, commentCount: 0, createdAt: TS() });
+      const pref = await db.collection('feed').add({ authorId: S.uid, authorName: S.name, authorAvatar: S.avatar || '', type: 'poll', question: q, options: opts, votes: {}, totalVotes: 0, likes: {}, commentCount: 0, createdAt: TS() });
+      notifyFollowers('poll', { postId: pref.id, preview: q.slice(0, 80) });
       sh.close(); toast('Sondage publié', '📊'); addXP(5, 'Sondage');
     } catch (err) { btnBusy(e.currentTarget, false); toastErr('Publication impossible', err); }
   });
@@ -367,6 +369,7 @@ function shortHTML(id, p) {
   const v = p.videoUrl || (mediaOf(p).find(m => m.type === 'video') || {}).url;
   return `<video src="${esc(safeUrl(v))}" loop playsinline muted preload="metadata"></video>
     <div class="short-play"><i class="fa-solid fa-play"></i></div>
+    <div class="short-seek" data-seek><i></i></div>
     <div class="short-info"><div class="who" data-act="openProfile" data-id="${esc(p.authorId)}">${avatar(p.authorName, p.authorAvatar, p.authorId)} ${esc(p.authorName || 'Joueur')}</div><div>${linkify(p.text || '')}</div></div>
     <div class="short-side">
       <button class="${liked ? 'liked' : ''}" data-act="like" data-id="${id}"><i class="fa-${liked ? 'solid' : 'regular'} fa-heart"></i><span>${Object.keys(likes).length || ''}</span></button>
@@ -384,23 +387,16 @@ function loadShorts() {
     if (en.isIntersecting && S.view === 'shorts') { v.play().catch(() => {}); en.target.classList.remove('paused'); }
     else { v.pause(); }
   }), { root: el, threshold: .65 });
-  shortsUnsub = db.collection('feed').where('type', '==', 'short').limit(60).onSnapshot(snap => {
-    const docs = snap.docs.map(d => ({ id: d.id, p: d.data({ serverTimestamps: 'estimate' }) }))
-      .sort((a, b) => (toDate(b.p.createdAt) || 0) - (toDate(a.p.createdAt) || 0));
-    if (!docs.length) { el.innerHTML = `<div class="shorts-empty"><div class="empty-ico">🎬</div><b>Aucun short pour l'instant</b><p style="margin-top:4px">Publie ta meilleure action en vidéo verticale (60 s max).</p><div><button class="btn btn-ball btn-sm" style="margin-top:16px" data-act="newShort"><i class="fa-solid fa-video"></i> Publier un short</button></div></div>`; return; }
-    const playing = el.querySelector('.short video:not([paused])');
-    const existing = {}; $$('.short', el).forEach(n => existing[n.dataset.id] = n);
-    el.innerHTML = '';
-    docs.forEach(({ id, p }) => {
-      postCache[id] = p;
-      let n = existing[id];
-      if (n) { const side = n.querySelector('.short-side'); const tmp = document.createElement('div'); tmp.innerHTML = shortHTML(id, p); side.replaceWith(tmp.querySelector('.short-side')); }
-      else { n = document.createElement('div'); n.className = 'short'; n.dataset.id = id; n.innerHTML = shortHTML(id, p); shortsObs.observe(n); }
-      el.appendChild(n);
-    });
-  }, err => { el.innerHTML = `<div class="empty" style="color:#fff"><b style="color:#fff">Shorts indisponibles</b>${esc(err.message)}</div>`; });
+  subShorts(el);
+  // barre de progression : avance en direct, et on peut la toucher/glisser pour se déplacer dans la vidéo
+  el.addEventListener('timeupdate', e => { const v = e.target; if (v.tagName !== 'VIDEO' || !v.duration) return; const b = v.parentNode.querySelector('.short-seek i'); if (b) b.style.width = (v.currentTime / v.duration * 100) + '%'; }, true);
+  const seek = e => { const bar = e.target.closest('[data-seek]'); if (!bar) return; const v = bar.parentNode.querySelector('video'); if (!v.duration) return; const r = bar.getBoundingClientRect(); const x = (e.touches ? e.touches[0].clientX : e.clientX) - r.left; v.currentTime = Math.max(0, Math.min(1, x / r.width)) * v.duration; bar.firstElementChild.style.width = (x / r.width * 100) + '%'; };
+  let seeking = false;
+  el.addEventListener('pointerdown', e => { if (e.target.closest('[data-seek]')) { seeking = true; e.target.closest('[data-seek]').classList.add('drag'); seek(e); } });
+  el.addEventListener('pointermove', e => { if (seeking) seek(e); });
+  window.addEventListener('pointerup', () => { if (seeking) { seeking = false; $$('.short-seek.drag', el).forEach(b => b.classList.remove('drag')); } });
   el.addEventListener('click', e => {
-    if (e.target.closest('button,[data-act]')) return;
+    if (e.target.closest('button,[data-act],[data-seek]')) return;
     const s = e.target.closest('.short'); if (!s) return;
     const v = s.querySelector('video');
     if (v.muted) { v.muted = false; v.play(); s.classList.remove('paused'); return; }
@@ -408,17 +404,49 @@ function loadShorts() {
   });
   S.unsubs.push(() => shortsUnsub && shortsUnsub());
 }
+/* Abonnement par pages : on charge 30 shorts, puis 30 de plus quand on approche de la fin */
+let shortsLimit = 30, shortsCount = 0, shortsMoreObs = null;
+function subShorts(el) {
+  if (shortsUnsub) shortsUnsub();
+  shortsUnsub = db.collection('feed').where('type', '==', 'short').limit(shortsLimit).onSnapshot(snap => {
+    shortsCount = snap.size;
+    const docs = snap.docs.map(d => ({ id: d.id, p: d.data({ serverTimestamps: 'estimate' }) }))
+      .sort((a, b) => (toDate(b.p.createdAt) || 0) - (toDate(a.p.createdAt) || 0));
+    if (!docs.length) { el.innerHTML = `<div class="shorts-empty"><div class="empty-ico">🎬</div><b>Aucun short pour l'instant</b><p style="margin-top:4px">Publie ta meilleure action en vidéo verticale (3 min max).</p><div><button class="btn btn-ball btn-sm" style="margin-top:16px" data-act="newShort"><i class="fa-solid fa-video"></i> Publier un short</button></div></div>`; return; }
+    const existing = {}; $$('.short', el).forEach(n => existing[n.dataset.id] = n);
+    const keep = new Set(docs.map(d => d.id));
+    // on garde les éléments déjà affichés (pas de saut de défilement, la vidéo en cours continue)
+    [...el.children].forEach(n => { if (!n.classList.contains('short') || !keep.has(n.dataset.id)) { if (n.classList.contains('short')) shortsObs.unobserve(n); n.remove(); } });
+    docs.forEach(({ id, p }, i) => {
+      postCache[id] = p;
+      let n = existing[id];
+      if (n) { const side = n.querySelector('.short-side'); const tmp = document.createElement('div'); tmp.innerHTML = shortHTML(id, p); side.replaceWith(tmp.querySelector('.short-side')); }
+      else { n = document.createElement('div'); n.className = 'short'; n.dataset.id = id; n.innerHTML = shortHTML(id, p); shortsObs.observe(n); }
+      if (el.children[i] !== n) el.insertBefore(n, el.children[i] || null);
+    });
+    // préchargement léger : la vidéo suivante commence à se charger avant qu'on y arrive
+    const all = $$('.short', el);
+    all.forEach((n, i) => { const v = n.querySelector('video'); if (v) v.preload = i < 2 ? 'auto' : 'metadata'; });
+    // plus de shorts quand on arrive aux 3 derniers
+    if (shortsMoreObs) shortsMoreObs.disconnect();
+    if (shortsCount >= shortsLimit && all.length > 3) {
+      shortsMoreObs = new IntersectionObserver(en => { if (en.some(x => x.isIntersecting)) { shortsMoreObs.disconnect(); shortsLimit += 30; subShorts(el); } }, { root: el, threshold: .1 });
+      shortsMoreObs.observe(all[all.length - 3]);
+    }
+  }, err => { el.innerHTML = `<div class="empty" style="color:#fff"><b style="color:#fff">Shorts indisponibles</b>${esc(err.message)}</div>`; });
+}
 function pauseShorts() { $$('#shorts video').forEach(v => v.pause()); }
 function playVisibleShort() {
   const el = $('#shorts'); const r = el.getBoundingClientRect();
   $$('.short', el).forEach(s => { const b = s.getBoundingClientRect(); if (Math.abs(b.top - r.top) < 50) s.querySelector('video').play().catch(() => {}); });
 }
+const SHORT_MAX_S = 180, SHORT_MAX_MB = 250;
 A.newShort = async () => {
   if (!requireAccount('publier un short')) return;
   const [f] = await pickFile('video/*'); if (!f) return;
-  if (f.size > 80 * 1024 * 1024) return toast('Vidéo trop lourde (80 Mo max)', '⚠️', 'err');
+  if (f.size > SHORT_MAX_MB * 1024 * 1024) return toast(`Vidéo trop lourde (${SHORT_MAX_MB} Mo max)`, '⚠️', 'err');
   const dur = await videoDuration(f);
-  if (dur > 61) return toast('Un short dure 60 secondes maximum', '⏱️', 'err');
+  if (dur > SHORT_MAX_S + 1) return toast(`Un short dure ${SHORT_MAX_S / 60} minutes maximum`, '⏱️', 'err');
   const url = URL.createObjectURL(f);
   const sh = sheet({
     title: 'Nouveau short',
@@ -433,7 +461,8 @@ A.newShort = async () => {
     btnBusy(e.currentTarget, true, 'Envoi…');
     try {
       const m = await uploadMedia(f, 'shorts', r => $('#sh-prog', sh.el).style.width = Math.round(r * 100) + '%');
-      await db.collection('feed').add({ authorId: S.uid, authorName: S.name, authorAvatar: S.avatar || '', text, type: 'short', videoUrl: m.url, media: [m], likes: {}, commentCount: 0, createdAt: TS() });
+      const ref = await db.collection('feed').add({ authorId: S.uid, authorName: S.name, authorAvatar: S.avatar || '', text, type: 'short', videoUrl: m.url, media: [m], likes: {}, commentCount: 0, createdAt: TS() });
+      notifyFollowers('short', { postId: ref.id, preview: text.slice(0, 80) });
       sh.close(); toast('Short publié', '🎬'); addXP(15, 'Short'); track('post');
     } catch (err) { btnBusy(e.currentTarget, false); toastErr("L'envoi du short a échoué", err); }
   });
@@ -472,10 +501,11 @@ function renderStories() {
   });
   el.innerHTML = html;
 }
+const STORY_BGS = ['linear-gradient(135deg,#FF6B1A,#FF4D5E)', 'linear-gradient(135deg,#3D7BFF,#7A5CFF)', 'linear-gradient(135deg,#2FD18B,#14B8C4)', 'linear-gradient(135deg,#1B2230,#3D7BFF)', 'linear-gradient(135deg,#FF4D8D,#FFD23F)', 'linear-gradient(135deg,#0B0B0B,#3a3a3a)'];
 A.newStory = () => {
   if (!requireAccount('publier une story')) return;
   const sh = sheet({
-    title: 'Nouvelle story', body: `<p style="color:var(--muted);margin-bottom:14px">Visible 24 heures par toute la communauté.</p>
+    title: 'Nouvelle story', body: `<p style="color:var(--muted);margin-bottom:14px">Visible 24 heures par toute la communauté. Ajoute une musique à l'étape suivante.</p>
       <div class="menu-list">
         <button class="menu-item" data-k="media"><span class="mi" style="background:var(--ball)"><i class="fa-solid fa-camera"></i></span><div>Photo ou vidéo<small>Vidéo de 30 s maximum</small></div></button>
         <button class="menu-item" data-k="text"><span class="mi" style="background:var(--court)"><i class="fa-solid fa-font"></i></span><div>Texte<small>Un message sur fond coloré</small></div></button>
@@ -484,27 +514,104 @@ A.newStory = () => {
   sh.body.addEventListener('click', async e => {
     const k = e.target.closest('[data-k]'); if (!k) return;
     sh.close();
-    if (k.dataset.k === 'text') {
-      const text = await promptBox('Story texte', { placeholder: 'Run ce soir 19h au City Stade !', multiline: true, max: 150, okText: 'Publier', required: true });
-      if (!text) return;
-      if (isOffensive(text)) return toast('Ta story contient un mot interdit', '🤖', 'err');
-      const bgs = ['linear-gradient(135deg,#FF6B1A,#FF4D5E)', 'linear-gradient(135deg,#3D7BFF,#7A5CFF)', 'linear-gradient(135deg,#2FD18B,#14B8C4)', 'linear-gradient(135deg,#1B2230,#3D7BFF)'];
-      await saveStory({ type: 'text', text: text.slice(0, 150), bg: bgs[Math.floor(Math.random() * bgs.length)] });
-    } else {
-      const [f] = await pickFile('image/*,video/*'); if (!f) return;
-      const isVid = f.type.startsWith('video');
-      if (isVid && (await videoDuration(f)) > 31) return toast('Vidéo de 30 secondes maximum', '⏱️', 'err');
-      toast('Envoi de ta story…', '⏳');
-      try { const m = await uploadMedia(f, 'stories'); await saveStory({ type: m.type, imageUrl: m.url, videoUrl: m.type === 'video' ? m.url : null }); }
-      catch (err) { toastErr("L'envoi a échoué", err); }
-    }
+    if (k.dataset.k === 'text') return storyComposer({ type: 'text' });
+    const [f] = await pickFile('image/*,video/*'); if (!f) return;
+    const isVid = f.type.startsWith('video');
+    if (isVid && (await videoDuration(f)) > 31) return toast('Vidéo de 30 secondes maximum', '⏱️', 'err');
+    storyComposer({ type: isVid ? 'video' : 'image', file: f });
   });
 };
+/** Composition d'une story : aperçu, texte, et musique (instrumentale CourtUp ou son importé) */
+function storyComposer(st) {
+  st.bg = STORY_BGS[0]; st.music = null;
+  const local = st.file ? URL.createObjectURL(st.file) : '';
+  let player = null, audioFile = null, audioDur = 0;
+  const stopPreview = () => { if (player) { player.stop(); player = null; } };
+  const sh = sheet({
+    title: 'Ta story', full: true, onClose: stopPreview,
+    body: `<div class="sc-wrap">
+        <div class="sc-prev" id="sc-prev">${st.type === 'video' ? `<video src="${local}" autoplay muted loop playsinline></video>` : st.type === 'image' ? `<img src="${local}" alt="">` : `<div class="sv-text" id="sc-text-prev"></div>`}
+          <div class="sc-sticker hidden" id="sc-sticker"></div></div>
+        <div class="sc-side">
+          ${st.type === 'text' ? `<label class="field"><span>Ton message</span><textarea id="sc-text" maxlength="150" placeholder="Run ce soir 19h au City Stade !"></textarea></label>
+            <div class="sc-bgs">${STORY_BGS.map((b, i) => `<button data-bg="${i}" style="background:${b}" aria-label="Fond ${i + 1}" class="${i ? '' : 'on'}"></button>`).join('')}</div>` : ''}
+          <div class="set-title" style="padding:8px 2px">🎵 Musique</div>
+          <div class="sc-music" id="sc-music">
+            <button class="sc-beat on" data-m="none"><i class="fa-solid fa-volume-xmark"></i><b>Sans musique</b></button>
+            ${BEATS.map(b => `<button class="sc-beat" data-m="beat" data-id="${b.id}" style="--c:${b.color}"><i class="fa-solid fa-music"></i><b>${esc(b.title)}</b><small>${esc(b.mood)}</small></button>`).join('')}
+            <button class="sc-beat" data-m="file"><i class="fa-solid fa-file-audio"></i><b>Importer un son</b><small>MP3, M4A… 15 Mo max</small></button>
+          </div>
+          <div class="hidden" id="sc-file-opts">
+            <label class="field"><span>Titre affiché</span><input id="sc-ftitle" maxlength="60"></label>
+            <label class="field"><span>Début de l'extrait (15 s) : <b id="sc-start-l">0:00</b></span><input type="range" id="sc-start" min="0" max="0" value="0" step="1"></label>
+            <p style="font-size:12px;color:var(--faint);margin-top:-4px">Utilise un son que tu as le droit de partager.</p>
+          </div>
+          <div class="progress hidden" id="sc-prog" style="margin-top:10px"><i></i></div>
+        </div></div>`,
+    foot: `<button class="btn btn-ball" id="sc-send"><i class="fa-solid fa-paper-plane"></i> Publier la story</button>`
+  });
+  const $s = q => $(q, sh.el);
+  const drawText = () => { const t = $s('#sc-text-prev'); if (t) { t.style.background = st.bg; t.textContent = ($s('#sc-text') || {}).value || 'Ton message'; } };
+  drawText();
+  const sticker = () => {
+    const el = $s('#sc-sticker');
+    el.classList.toggle('hidden', !st.music);
+    if (st.music) el.innerHTML = `<span class="eq"><i></i><i></i><i></i></span> ${esc(st.music.title)}`;
+  };
+  const fmt = s => Math.floor(s / 60) + ':' + String(Math.floor(s % 60)).padStart(2, '0');
+  const previewFile = () => { stopPreview(); if (st.music && st.music.kind === 'file') player = playStoryMusic({ ...st.music, url: st.music.localUrl }); };
+  if ($s('#sc-text')) $s('#sc-text').addEventListener('input', drawText);
+  sh.body.addEventListener('click', async e => {
+    const bg = e.target.closest('[data-bg]');
+    if (bg) { st.bg = STORY_BGS[+bg.dataset.bg]; $$('[data-bg]', sh.el).forEach(x => x.classList.toggle('on', x === bg)); drawText(); return; }
+    const m = e.target.closest('[data-m]'); if (!m) return;
+    stopPreview();
+    if (m.dataset.m === 'none') { st.music = null; }
+    if (m.dataset.m === 'beat') { const b = BEATS.find(x => x.id === m.dataset.id); st.music = { kind: 'beat', id: b.id, title: b.title + ' · CourtUp Beats' }; player = playBeat(b.id); }
+    if (m.dataset.m === 'file') {
+      const [f] = await pickFile('audio/*'); if (!f) return;
+      if (f.size > 15 * 1024 * 1024) return toast('Son trop lourd (15 Mo max)', '⚠️', 'err');
+      audioFile = f;
+      const url = URL.createObjectURL(f);
+      audioDur = await new Promise(r => { const a = new Audio(); a.preload = 'metadata'; a.onloadedmetadata = () => r(a.duration || 0); a.onerror = () => r(0); a.src = url; });
+      const title = f.name.replace(/\.[^.]+$/, '').replace(/[_-]+/g, ' ').slice(0, 60);
+      st.music = { kind: 'file', title, start: 0, len: 15, localUrl: url };
+      $s('#sc-ftitle').value = title;
+      const r = $s('#sc-start'); r.max = Math.max(0, Math.floor(audioDur - 15)); r.value = 0; $s('#sc-start-l').textContent = '0:00';
+      previewFile();
+    }
+    $$('.sc-beat', sh.el).forEach(x => x.classList.toggle('on', x === m));
+    $s('#sc-file-opts').classList.toggle('hidden', !(st.music && st.music.kind === 'file'));
+    sticker();
+  });
+  $s('#sc-start').addEventListener('input', e => { if (!st.music) return; st.music.start = +e.target.value; $s('#sc-start-l').textContent = fmt(st.music.start); });
+  $s('#sc-start').addEventListener('change', previewFile);
+  $s('#sc-ftitle').addEventListener('input', e => { if (st.music) { st.music.title = e.target.value.trim() || 'Son original'; sticker(); } });
+  $s('#sc-send').addEventListener('click', async e => {
+    const btn = e.currentTarget;
+    const text = st.type === 'text' ? $s('#sc-text').value.trim() : '';
+    if (st.type === 'text' && !text) return toast('Écris ton message', '✏️');
+    if (isOffensive(text) || (st.music && isOffensive(st.music.title))) return toast('Ta story contient un mot interdit', '🤖', 'err');
+    btnBusy(btn, true, 'Envoi…'); stopPreview();
+    const prog = $s('#sc-prog'); const setP = (base, span) => r => { prog.classList.remove('hidden'); prog.firstElementChild.style.width = Math.round((base + r * span) * 100) + '%'; };
+    try {
+      const data = st.type === 'text' ? { type: 'text', text: text.slice(0, 150), bg: st.bg } : {};
+      if (st.file) { const m = await uploadMedia(st.file, 'stories', setP(0, audioFile ? .7 : 1)); Object.assign(data, { type: m.type, imageUrl: m.url, videoUrl: m.type === 'video' ? m.url : null }); }
+      if (st.music && st.music.kind === 'beat') data.music = { kind: 'beat', id: st.music.id, title: st.music.title };
+      if (st.music && st.music.kind === 'file' && audioFile) {
+        const a = await uploadMedia(audioFile, 'music', setP(st.file ? .7 : 0, st.file ? .3 : 1));
+        data.music = { kind: 'file', url: a.url, title: st.music.title, start: st.music.start || 0, len: 15 };
+      }
+      await saveStory(data); sh.close();
+    } catch (err) { btnBusy(btn, false); toastErr("L'envoi a échoué", err); }
+  });
+}
 async function saveStory(data) {
   const exp = new Date(Date.now() + 24 * 3600 * 1000);
   try {
     await db.collection('stories').add({ authorId: S.uid, authorName: S.name, authorAvatar: S.avatar || '', createdAt: TS(), expiresAt: exp, likes: 0, ...data });
     toast('Story publiée pour 24 h', '📸'); addXP(3);
+    notifyFollowers('story', { preview: data.music ? '🎵 ' + data.music.title : '' });
   } catch (e) { toastErr('Story non publiée', e); }
 }
 A.viewStory = el => {
@@ -517,13 +624,15 @@ function openStoryViewer(list, idx = 0) {
   const el = document.createElement('div'); el.className = 'story-view';
   $('#layers').appendChild(el);
   let timer = null, closed = false, paused = false, startAt = 0, remaining = 0;
-  const close = () => { if (closed) return; closed = true; clearTimeout(timer); el.remove(); renderStories(); };
+  let music = null;
+  const stopMusic = () => { if (music) { music.stop(); music = null; } };
+  const close = () => { if (closed) return; closed = true; clearTimeout(timer); stopMusic(); el.remove(); renderStories(); };
   pushLayer(close);
   const uiClose = () => { dropLayer(close); close(); };
   const show = i => {
     if (i < 0) i = 0;
     if (i >= list.length) return uiClose();
-    idx = i; clearTimeout(timer);
+    idx = i; clearTimeout(timer); stopMusic();
     const s = list[i];
     const seen = lsGet('cu_seen_stories_' + S.uid, {}); seen[s.id] = 1; lsSet('cu_seen_stories_' + S.uid, seen);
     const mine = s.authorId === S.uid;
@@ -535,11 +644,13 @@ function openStoryViewer(list, idx = 0) {
       <div class="sv-head">${avatar(s.authorName, s.authorAvatar, s.authorId)}<div><b>${esc(s.authorName || 'Joueur')}</b><br><small>${relTime(s.createdAt)}</small></div>
         ${mine || S.isAdmin ? `<button class="icon-btn" style="color:#fff" data-sv="del" aria-label="Supprimer"><i class="fa-solid fa-trash"></i></button>` : `<button class="icon-btn" style="color:#fff" data-sv="report" aria-label="Signaler"><i class="fa-solid fa-flag"></i></button>`}
         <button class="icon-btn" style="color:#fff" data-sv="close" aria-label="Fermer"><i class="fa-solid fa-xmark"></i></button></div>
-      <div class="sv-body"><div class="sv-tap l" data-sv="prev"></div><div class="sv-tap r" data-sv="next"></div>${content}</div>
+      <div class="sv-body"><div class="sv-tap l" data-sv="prev"></div><div class="sv-tap r" data-sv="next"></div>${content}
+        ${s.music && s.music.title ? `<div class="sc-sticker sv-music"><span class="eq"><i></i><i></i><i></i></span> ${esc(s.music.title)}</div>` : ''}</div>
       ${mine || S.isGuest ? '<div style="height:20px"></div>' : `<div class="sv-foot"><input id="sv-reply" placeholder="Répondre à ${esc(s.authorName || '')}…" maxlength="300"><button data-sv="reply" aria-label="Envoyer"><i class="fa-solid fa-paper-plane"></i></button></div>`}`;
     const bar = el.querySelectorAll('.sv-bars i b')[i];
     const vid = el.querySelector('video');
-    const dur = vid ? 30000 : 5500;
+    const dur = vid ? 30000 : s.music ? 15000 : 5500;
+    if (s.music) { music = playStoryMusic(s.music); if (vid) vid.volume = .25; }
     const run = ms => {
       startAt = Date.now(); remaining = ms;
       bar.style.transition = `width ${ms}ms linear`; requestAnimationFrame(() => bar.style.width = '100%');
@@ -549,7 +660,7 @@ function openStoryViewer(list, idx = 0) {
     run(dur);
     const reply = el.querySelector('#sv-reply');
     if (reply) {
-      reply.addEventListener('focus', () => { clearTimeout(timer); paused = true; vid && vid.pause(); bar.style.transition = 'none'; });
+      reply.addEventListener('focus', () => { clearTimeout(timer); paused = true; vid && vid.pause(); music && music.setVolume(.12); bar.style.transition = 'none'; });
       reply.addEventListener('keydown', e => { if (e.key === 'Enter') el.querySelector('[data-sv="reply"]').click(); });
     }
   };
@@ -635,7 +746,7 @@ A.openLeaderboard = async () => {
 A.openCreate = () => {
   const tiles = [
     ['openPost', 'var(--ball)', 'fa-pen', 'Publication', 'Texte, photos, vidéos'],
-    ['newShort', '#FF4D8D', 'fa-film', 'Short', 'Vidéo verticale de 60 s'],
+    ['newShort', '#FF4D8D', 'fa-film', 'Short', 'Vidéo verticale jusqu\'à 3 min'],
     ['newStory', '#B65CFF', 'fa-circle-plus', 'Story', 'Visible 24 heures'],
     ['openPoll', '#14B8C4', 'fa-square-poll-horizontal', 'Sondage', "Demande l'avis de la commu"],
     ['openCreateMatch', 'var(--court)', 'fa-basketball', 'Match', 'Trouve des joueurs'],

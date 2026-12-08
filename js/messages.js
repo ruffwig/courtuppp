@@ -132,6 +132,7 @@ function ensureChatEl() {
     <div class="chat-body" id="ch-body"></div>
     <div class="quick-replies hidden" id="ch-quick"></div>
     <footer class="chat-foot">
+      <button class="icon-btn ch-media-btn" data-c="media" aria-label="Envoyer une photo ou une vidéo"><i class="fa-solid fa-image"></i></button>
       <textarea id="ch-input" rows="1" maxlength="1000" placeholder="Écris un message…" enterkeyhint="send"></textarea>
       <button class="send" id="ch-send" disabled aria-label="Envoyer"><i class="fa-solid fa-paper-plane"></i></button>
     </footer>`;
@@ -148,6 +149,10 @@ function ensureChatEl() {
     if (k === 'profile' && chat.mode === 'dm') openProfile(chat.peer.id);
     if (k === 'profile' && chat.mode === 'group' && chat.courtId) { const id = chat.courtId; dropLayer(chat.closeFn); chat.closeFn(); openCourtById(id); }
     if (k === 'menu') chatMenu();
+    if (k === 'media') pickChatMedia();
+    if (k === 'cm-open') { const u = b.dataset.url; if (b.dataset.type === 'video') { const v = b.querySelector('video'); if (v) { v.controls = true; v.play().catch(() => {}); } } else lightbox(u); }
+    if (k === 'cm-reveal') { revealed.add(b.dataset.id); b.closest('.cm').classList.remove('blur'); b.remove(); }
+    if (k === 'cm-report') report('media', b.dataset.id, b.dataset.name || 'ce média', { mediaUrl: b.dataset.url, mediaType: b.dataset.type, msgPath: b.dataset.path, authorId: b.dataset.author, chatId: chat.cid, chatMode: chat.mode });
     const qr = e.target.closest('[data-q]'); if (qr) botAsk(qr.dataset.q);
   });
   $('#ch-quick', el).addEventListener('click', e => { const qr = e.target.closest('[data-q]'); if (qr) botAsk(qr.dataset.q); });
@@ -167,7 +172,7 @@ function openChatLayer() {
   return el;
 }
 function teardownChat() {
-  if (chat.el) chat.el.classList.remove('is-dm');
+  if (chat.el) chat.el.classList.remove('is-dm', 'can-media');
   chat.unsubs.forEach(u => { try { u(); } catch (e) {} }); chat.unsubs = [];
   if (chat.mode === 'dm' && chat.cid) setTyping(false);
   chat.mode = null; chat.cid = null; chat.peer = null; chat.courtId = null;
@@ -180,7 +185,7 @@ function openChat(pid, name, av) {
   if (!requireAccount('envoyer des messages')) return;
   const p = S.playersById[pid] || {};
   const el = openChatLayer();
-  el.classList.add('is-dm');
+  el.classList.add('is-dm', 'can-media');
   chat.mode = 'dm'; chat.peer = { id: pid, name: p.name || name || 'Joueur', avatar: p.avatarUrl || av || '' };
   chat.cid = buildCid(S.uid, pid);
   $('#ch-av', el).innerHTML = avatar(chat.peer.name, chat.peer.avatar, pid);
@@ -235,14 +240,15 @@ function setTyping(v) {
 }
 
 /** Envoie un message privé (utilisé aussi pour répondre à une story) */
-async function sendDirect(pid, name, av, text) {
+async function sendDirect(pid, name, av, text, extra = null) {
   const cid = buildCid(S.uid, pid);
   const ref = db.collection('conversations').doc(cid);
   const batch = db.batch();
-  batch.set(ref.collection('messages').doc(), { from: S.uid, fromName: S.name, to: pid, text, at: TS() });
+  batch.set(ref.collection('messages').doc(), { from: S.uid, fromName: S.name, to: pid, text, at: TS(), ...(extra || {}) });
+  const label = extra && extra.media ? (extra.media.type === 'video' ? '🎥 Vidéo' : '📷 Photo') + (text ? ' · ' + text : '') : text;
   batch.set(ref, {
     members: [S.uid, pid].sort(), names: { [S.uid]: S.name, [pid]: name || 'Joueur' }, avatars: { [S.uid]: S.avatar || '', [pid]: av || '' },
-    lastMsg: text.length > 60 ? text.slice(0, 60) + '…' : text, lastAt: TS(), lastFrom: S.uid,
+    lastMsg: label.length > 60 ? label.slice(0, 60) + '…' : label, lastAt: TS(), lastFrom: S.uid,
     unread: { [pid]: FV.increment(1), [S.uid]: 0 }, typing: { [S.uid]: false }
   }, { merge: true });
   await batch.commit();
@@ -257,6 +263,7 @@ function openCourtChat(id, name, isMatch = false) {
   if (!id) return;
   const el = openChatLayer();
   chat.mode = 'group'; chat.cid = id; chat.courtId = isMatch ? null : id;
+  el.classList.toggle('can-media', isMatch && !S.isGuest);
   $('#ch-av', el).innerHTML = `<span class="av" style="background:${isMatch ? 'var(--court)' : 'var(--ball)'};font-size:20px">${isMatch ? '🏀' : '📍'}</span>`;
   $('#ch-name', el).textContent = name || 'Terrain';
   $('#ch-status', el).className = ''; $('#ch-status', el).textContent = isMatch ? 'Discussion du match' : 'Chat public du terrain';
@@ -295,7 +302,8 @@ function renderChatMsgs(msgs, group) {
     const me = m.from === S.uid, bot = m.isBot || m.from === BOT_ID;
     const isNew = !chat.seenIds.has(m.id); chat.seenIds.add(m.id);
     const who = group && !me && lastFrom !== m.from ? `<span class="who" ${bot ? '' : `data-act="openProfile" data-id="${esc(m.from)}"`} style="cursor:pointer">${bot ? '🤖 ' : ''}${esc(m.fromName || 'Joueur')}</span>` : '';
-    html += `<div class="msg ${me ? 'me' : ''} ${bot ? 'bot' : ''} ${m.pending ? 'pending' : ''}" ${isNew ? '' : 'style="animation:none"'}>${who}<div class="bub">${linkify(m.text || '')}</div><time>${clock(d)}</time></div>`;
+    const media = m.media && safeUrl(m.media.url) ? mediaBubble(m, me, group) : '';
+    html += `<div class="msg ${me ? 'me' : ''} ${bot ? 'bot' : ''} ${m.pending ? 'pending' : ''} ${media ? 'has-media' : ''}" ${isNew ? '' : 'style="animation:none"'}>${who}${media}${m.text ? `<div class="bub">${linkify(m.text)}</div>` : ''}<time>${clock(d)}</time></div>`;
     lastFrom = m.from;
   });
   if (!group) html += `<div style="align-self:flex-end;font-size:11.5px;color:var(--faint);margin:-2px 8px 0" id="ch-seen"></div>`;
@@ -311,6 +319,82 @@ function showQuick(items, fill) {
   q.dataset.fill = fill ? '1' : '';
 }
 
+/* ───────── Photos et vidéos dans les discussions (privées et matchs), vérifiées par le bot ───────── */
+const revealed = new Set();
+function mediaBubble(m, me, group) {
+  const md = m.media, url = safeUrl(md.url), isVid = md.type === 'video';
+  // flouté chez le destinataire si le bot l'a jugé sensible ou n'a pas pu l'analyser
+  const blur = !me && (m.mod === 'sensitive' || m.mod === 'unchecked' || !m.mod) && !revealed.has(m.id);
+  const ratio = md.w && md.h ? `aspect-ratio:${md.w}/${md.h}` : '';
+  const path = (group ? `courtChats/${chat.cid}` : `conversations/${chat.cid}`) + '/messages/' + m.id;
+  return `<div class="cm ${blur ? 'blur' : ''}" style="${ratio}">
+    <div class="cm-in" data-c="cm-open" data-url="${esc(url)}" data-type="${isVid ? 'video' : 'image'}">${isVid ? `<video src="${esc(url)}#t=0.1" preload="metadata" playsinline></video><span class="cm-play"><i class="fa-solid fa-play"></i></span>` : `<img src="${esc(url)}" alt="" loading="lazy">`}</div>
+    ${blur ? `<button class="cm-veil" data-c="cm-reveal" data-id="${esc(m.id)}"><i class="fa-solid fa-eye-slash"></i><b>${m.mod === 'sensitive' ? 'Contenu sensible' : 'Média non vérifié'}</b><small>Touche pour afficher</small></button>` : ''}
+    ${me ? (m.mod === 'ok' ? '<span class="cm-badge" title="Vérifié par le bot"><i class="fa-solid fa-shield-halved"></i></span>' : '') : `<button class="cm-flag" data-c="cm-report" data-id="${esc(m.id)}" data-url="${esc(url)}" data-type="${isVid ? 'video' : 'image'}" data-path="${esc(path)}" data-author="${esc(m.from)}" data-name="${esc((m.fromName || 'Joueur') + ' (média)')}" aria-label="Signaler ce média"><i class="fa-solid fa-flag"></i></button>`}
+  </div>`;
+}
+function mediaSize(file) {
+  const url = URL.createObjectURL(file);
+  return new Promise(res => {
+    const done = (w, h) => { URL.revokeObjectURL(url); res({ w, h }); };
+    if (file.type.startsWith('image/')) { const i = new Image(); i.onload = () => done(i.naturalWidth, i.naturalHeight); i.onerror = () => done(0, 0); i.src = url; }
+    else { const v = document.createElement('video'); v.preload = 'metadata'; v.onloadedmetadata = () => done(v.videoWidth, v.videoHeight); v.onerror = () => done(0, 0); v.src = url; }
+  });
+}
+async function pickChatMedia() {
+  if (!requireAccount('envoyer des photos')) return;
+  if (modMediaLocked()) return toast('Envoi de médias suspendu 24 h après plusieurs contenus bloqués par le bot', '🛡️', 'err');
+  modLoad().catch(() => {}); // le bot se prépare pendant que tu choisis
+  const [f] = await pickFile('image/*,video/*'); if (!f) return;
+  const isVid = f.type.startsWith('video/');
+  if (f.size > (isVid ? 100 : 25) * 1024 * 1024) return toast(isVid ? 'Vidéo trop lourde (100 Mo max)' : 'Image trop lourde (25 Mo max)', '⚠️', 'err');
+  if (isVid && (await videoDuration(f)) > 121) return toast('Vidéo de 2 minutes maximum', '⏱️', 'err');
+  const cid = chat.cid, mode = chat.mode, peer = chat.peer;
+  const local = URL.createObjectURL(f);
+  const sh = sheet({
+    title: isVid ? 'Envoyer une vidéo' : 'Envoyer une photo',
+    onClose: () => URL.revokeObjectURL(local),
+    body: `<div class="cm-prev">${isVid ? `<video src="${local}" controls playsinline></video>` : `<img src="${local}" alt="">`}</div>
+      <label class="field"><span>Légende (facultatif)</span><input id="cm-cap" maxlength="300" placeholder="Ajoute un message…"></label>
+      <div class="mod-line" id="cm-mod"><i class="fa-solid fa-shield-halved"></i><span>Le bot CourtUp vérifie chaque média avant l'envoi.</span></div>
+      <div class="progress hidden" id="cm-prog"><i></i></div>`,
+    foot: `<button class="btn btn-ball" id="cm-send"><i class="fa-solid fa-paper-plane"></i> Envoyer</button>`
+  });
+  $('#cm-send', sh.el).addEventListener('click', async e => {
+    const btn = e.currentTarget; const cap = $('#cm-cap', sh.el).value.trim();
+    if (cap && mode === 'group' && isOffensive(cap)) return toast('Légende bloquée : langage interdit', '🤖', 'err');
+    const line = $('#cm-mod', sh.el);
+    btnBusy(btn, true, 'Vérification…'); line.className = 'mod-line busy'; line.querySelector('span').textContent = 'Le bot analyse ton média…';
+    const res = await modCheckFile(f);
+    if (res.verdict === 'block') {
+      const n = modAddStrike();
+      line.className = 'mod-line bad'; line.querySelector('span').textContent = 'Contenu inapproprié détecté : envoi bloqué.';
+      btnBusy(btn, false); btn.disabled = true;
+      toast(n >= 3 ? 'Média bloqué. Envoi de médias suspendu 24 h.' : `Média bloqué par le bot (avertissement ${n}/3)`, '🛡️', 'err');
+      db.collection('reports').add({ type: 'media_auto', targetId: S.uid, targetName: S.name, authorId: S.uid, reason: 'Média inapproprié bloqué par le bot', details: `Tentative d'envoi dans ${mode === 'dm' ? 'une discussion privée' : 'la discussion d’un match'} · score ${Math.round((res.score.porn + res.score.hentai) * 100)} % · avertissement ${n}/3`, reporterId: 'courtup_bot_v1', reporterName: 'Bot CourtUp', status: 'open', createdAt: TS() }).catch(() => {});
+      logAction('Média bloqué par le bot', '🛡️', { targetName: S.name });
+      return;
+    }
+    line.className = 'mod-line ' + (res.verdict === 'ok' ? 'good' : 'warn');
+    line.querySelector('span').textContent = res.verdict === 'ok' ? 'Vérifié par le bot ✓' : res.verdict === 'sensitive' ? 'Contenu sensible : il sera flouté chez le destinataire.' : 'Vérification impossible : le média sera flouté chez le destinataire.';
+    btnBusy(btn, true, 'Envoi…');
+    const prog = $('#cm-prog', sh.el); prog.classList.remove('hidden');
+    try {
+      const [up, size] = await Promise.all([uploadMedia(f, 'chat', r => prog.firstElementChild.style.width = Math.round(r * 100) + '%'), mediaSize(f)]);
+      const extra = { media: { url: up.url, type: up.type, w: size.w || null, h: size.h || null }, mod: res.verdict };
+      if (res.score) extra.modScore = Math.round((res.score.porn + res.score.hentai + res.score.sexy) * 100) / 100;
+      if (mode === 'dm') {
+        await sendDirect(peer.id, peer.name, peer.avatar, cap, extra);
+        notify(peer.id, { type: 'message', title: 'Nouveau message', body: `${S.name} t'a envoyé ${up.type === 'video' ? 'une vidéo' : 'une photo'}` });
+      } else {
+        await db.collection('courtChats').doc(cid).collection('messages').add({ from: S.uid, fromName: S.name, text: cap, at: TS(), ...extra });
+        const m = matches.find(x => 'match_' + x.id === cid);
+        if (m && Date.now() - lsGet('cu_mn_' + cid, 0) > 3 * 60000) { lsSet('cu_mn_' + cid, Date.now()); notifyMatch(m, { type: 'match_chat', title: '💬 ' + (m.title || 'Match'), body: `${S.name} a envoyé ${up.type === 'video' ? 'une vidéo' : 'une photo'}` }, true); }
+      }
+      sh.close();
+    } catch (err) { btnBusy(btn, false); toastErr("Le média n'est pas parti", err); }
+  });
+}
 async function sendChat() {
   const inp = $('#ch-input'); const text = inp.value.trim(); if (!text) return;
   if (chat.mode === 'bot') { inp.value = ''; $('#ch-send').disabled = true; autoGrow(inp); return botAsk(text); }
@@ -389,7 +473,7 @@ const BOT_KB = [
   { k: ['suivre', 'abonné', 'follow', 'ami'], a: "Pour suivre un joueur : ouvre son profil (touche son avatar) et appuie sur « Suivre ». Tu le retrouves dans Messages, onglet Joueurs, filtre « Suivis ». Il reçoit une notification 🤝" },
   { k: ['message', 'discuter', 'écrire', 'dm', 'chat'], a: "Pour écrire à un joueur : Messages, onglet Joueurs, puis l'icône bulle. Chaque terrain a aussi un chat public (fiche du terrain, bouton « Chat ») et chaque match sa discussion 💬" },
   { k: ['story', 'stories'], a: "Les stories durent 24 h. Touche « Ajouter » en haut de l'accueil, choisis une photo, une vidéo (30 s max) ou un texte. Tu peux répondre à la story d'un joueur, ça lui arrive en message privé 📸" },
-  { k: ['short', 'vidéo'], a: "Un short est une vidéo verticale de 60 s max. Bouton ballon au centre puis « Short ». Ils sont visibles dans Accueil, onglet Shorts 🎬" },
+  { k: ['short', 'vidéo'], a: "Un short est une vidéo verticale de 3 min max. Bouton ballon au centre puis « Short ». Ils sont visibles dans Accueil, onglet Shorts 🎬" },
   { k: ['profil', 'photo', 'avatar', 'bio', 'pseudo'], a: "Touche ton avatar en haut à droite, puis « Modifier le profil » : pseudo, ville, poste, niveau, bio. Touche la photo pour la changer. Un profil complet t'aide à trouver des joueurs 👤" },
   { k: ['thème', 'clair', 'sombre', 'couleur', 'réglage', 'notification'], a: "Dans Réglages (icône engrenage sur ton profil) : thème clair ou sombre, couleur d'accent, notifications, partage de position et statut en ligne ⚙️" },
   { k: ['signaler', 'insulte', 'harcèlement', 'abus'], a: "Sur une publication, un profil ou un chat, ouvre le menu « … » et choisis « Signaler ». Un admin vérifie rapidement. Les insultes sont bloquées automatiquement dans les chats publics 🛡️" },

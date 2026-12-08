@@ -48,7 +48,7 @@ async function openProfile(pid) {
   const lv = levelOf(p.xp || 0);
   const followers = (p.followers || []).length, following = (p.following || []).length;
   sh.body.innerHTML = `
-    <div class="prof-cover" style="background-image:url('${esc(coverOf(p))}')">
+    <div class="prof-cover" style="${coverStyle(p)}">
       <div class="prof-top-btns"><button class="icon-btn" data-p="menu" aria-label="Options"><i class="fa-solid fa-ellipsis"></i></button><button class="icon-btn" data-p="close" aria-label="Fermer"><i class="fa-solid fa-xmark"></i></button></div></div>
     <div class="prof-id">
       <div class="prof-av" data-p="zoom">${avatar(p.name, p.avatarUrl, pid)}${isOnline(p) ? '<i class="online-dot" style="width:22px;height:22px;right:8px;bottom:8px;border-width:4px"></i>' : ''}</div>
@@ -140,12 +140,30 @@ A.openPostSheet = el => {
 /* ───────── Mon profil ───────── */
 let myProfTab = 'posts';
 const coverOf = p => safeUrl(p.coverUrl) || './icons/court-default.jpg';
+/* Bannières prêtes à l'emploi (dessinées en CSS, aucun fichier à charger) */
+const COURT_LINES = c => `url('data:image/svg+xml,${encodeURIComponent(`<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 600 220' preserveAspectRatio='xMidYMid slice'><g fill='none' stroke='${c}' stroke-width='3' opacity='.55'><rect x='8' y='8' width='584' height='204' rx='4'/><line x1='300' y1='8' x2='300' y2='212'/><circle cx='300' cy='110' r='42'/><rect x='8' y='70' width='120' height='80'/><circle cx='128' cy='110' r='40'/><path d='M8 22 H70 A150 150 0 0 1 70 198 H8'/><rect x='472' y='70' width='120' height='80'/><circle cx='472' cy='110' r='40'/><path d='M592 22 H530 A150 150 0 0 0 530 198 H592'/></g></svg>`).replace(/'/g, '%27')}') center/cover no-repeat`;
+const COVER_PRESETS = {
+  asphalt: ['Asphalte', () => `${COURT_LINES('#FF6A00')}, radial-gradient(circle at 30% 20%,#2a2a2a,#0e0e0e 70%)`],
+  sunset: ['Coucher de soleil', () => `${COURT_LINES('#ffffff')}, linear-gradient(135deg,#FF6A00,#FF4D8D 60%,#7A5CFF)`],
+  night: ['Nuit urbaine', () => `${COURT_LINES('#7FB2FF')}, linear-gradient(160deg,#0B1530,#24135F 70%,#3D7BFF)`],
+  playground: ['Playground', () => `${COURT_LINES('#ffffff')}, linear-gradient(135deg,#1F8F5F,#2FD18B)`],
+  parquet: ['Parquet', () => `${COURT_LINES('#3b1d06')}, repeating-linear-gradient(90deg,#C98A4B 0 38px,#B97A3E 38px 40px,#D49A5C 40px 78px,#B97A3E 78px 80px)`],
+  neon: ['Néon', () => `${COURT_LINES('#2FF3E0')}, radial-gradient(circle at 80% 30%,rgba(255,77,141,.55),transparent 45%), #0B0B0B`],
+  concrete: ['Béton', () => `${COURT_LINES('#FFD23F')}, repeating-radial-gradient(circle at 20% 40%,#5d5d5d 0 2px,#666 2px 5px), #616161`],
+  accent: ['Ma couleur', () => `${COURT_LINES('#ffffff')}, linear-gradient(135deg,var(--ball),color-mix(in srgb,var(--ball) 45%,#000))`]
+};
+function coverStyle(p) {
+  if (p.coverPreset && COVER_PRESETS[p.coverPreset]) return 'background:' + COVER_PRESETS[p.coverPreset][1]();
+  const pos = Number.isFinite(+p.coverPos) ? Math.max(0, Math.min(100, +p.coverPos)) : 50;
+  return `background-image:url('${esc(coverOf(p))}');background-position:center ${pos}%`;
+}
+window.coverStyle = coverStyle;
 const subOf = p => [(p.position || '').split('(')[0].trim() || 'Joueur', p.city].filter(Boolean).join(' · ');
 function renderMyProfile() {
   const root = $('#profile-root'); if (!root) return;
   const me = S.playersById[S.uid] || S.me || {};
   root.innerHTML = `
-    <div class="prof-cover" style="background-image:url('${esc(coverOf(me))}')">${S.isGuest ? '' : '<button class="cover-btn" data-act="changeCover" aria-label="Changer la couverture"><i class="fa-solid fa-camera"></i></button>'}</div>
+    <div class="prof-cover" style="${coverStyle(me)}">${S.isGuest ? '' : '<button class="cover-btn" data-act="changeCover" aria-label="Modifier la bannière"><i class="fa-solid fa-pen"></i> Bannière</button>'}</div>
     <div class="prof-id">
       <button class="prof-av" data-act="changeAvatar" aria-label="Changer la photo">${avatar(S.name, S.avatar, S.uid)}${S.isGuest ? '' : '<span class="cam"><i class="fa-solid fa-camera"></i></span>'}</button>
       <div class="prof-name">${esc(S.name)}</div>
@@ -191,16 +209,54 @@ A.myFollows = el => openFollowList(S.uid, el.dataset.k);
 A.scrollGrid = () => { if (myProfTab === 'stats') A.myProfTab($('.prof-tabs [data-tab="posts"]')); $('.prof-tabs').scrollIntoView({ behavior: 'smooth' }); };
 A.badgeInfo = el => { const b = BADGES.find(x => x.id === el.dataset.id); toast(`${b.name} : ${b.desc}${myBadges().has(b.id) ? ' ✓' : ''}`, b.ico); };
 A.shareMe = async () => { const t = `Retrouve-moi sur CourtUp : ${S.name} 🏀`; try { navigator.share ? await navigator.share({ text: t, url: location.href }) : (await navigator.clipboard.writeText(t + ' ' + location.href), toast('Lien copié', '📋')); } catch (e) {} };
-A.changeCover = async () => {
-  if (!requireAccount('changer ta couverture')) return;
-  const [f] = await pickFile('image/*'); if (!f) return;
-  toast('Mise à jour de ta couverture…', '⏳');
-  try {
-    const m = await uploadMedia(f, 'posts');
-    await db.collection('players').doc(S.uid).set({ coverUrl: m.url }, { merge: true });
-    S.me.coverUrl = m.url; if (S.playersById[S.uid]) S.playersById[S.uid].coverUrl = m.url;
-    renderMyProfile(); toast('Couverture mise à jour', '🖼️');
-  } catch (e) { toastErr('Couverture non enregistrée', e); }
+A.changeCover = () => {
+  if (!requireAccount('changer ta bannière')) return;
+  const me = S.playersById[S.uid] || S.me || {};
+  const st = { preset: me.coverPreset || '', url: me.coverUrl || '', pos: Number.isFinite(+me.coverPos) ? +me.coverPos : 50, file: null, local: '' };
+  const sh = sheet({
+    title: 'Ma bannière',
+    body: `<div class="prof-cover cover-edit" id="cv-prev"></div>
+      <label class="field" id="cv-pos-wrap"><span>Position de la photo</span><input type="range" id="cv-pos" min="0" max="100" value="${st.pos}"></label>
+      <div class="set-title" style="padding:6px 2px 8px">Ma photo</div>
+      <div style="display:flex;gap:8px;flex-wrap:wrap"><button class="btn btn-ghost btn-sm" data-cv="pick"><i class="fa-solid fa-image"></i> Choisir une photo</button>
+        <button class="btn btn-ghost btn-sm" data-cv="none"><i class="fa-solid fa-rotate-left"></i> Par défaut</button></div>
+      <div class="set-title" style="padding:16px 2px 8px">Bannières CourtUp</div>
+      <div class="cv-grid">${Object.entries(COVER_PRESETS).map(([k, [name, bg]]) => `<button class="cv-opt" data-cv="preset" data-k="${k}" style="background:${bg()}"><span>${esc(name)}</span></button>`).join('')}</div>
+      <div class="progress hidden" id="cv-prog" style="margin-top:12px"><i></i></div>`,
+    foot: `<button class="btn btn-ball" id="cv-save">Enregistrer la bannière</button>`
+  });
+  const draw = () => {
+    const p = $('#cv-prev', sh.el);
+    p.setAttribute('style', st.preset ? coverStyle({ coverPreset: st.preset }) : coverStyle({ coverUrl: st.local || st.url, coverPos: st.pos }));
+    if (st.local) p.style.backgroundImage = `url('${st.local}')`;
+    $('#cv-pos-wrap', sh.el).classList.toggle('hidden', !!st.preset);
+    $$('.cv-opt', sh.el).forEach(b => b.classList.toggle('on', b.dataset.k === st.preset));
+  };
+  draw();
+  $('#cv-pos', sh.el).addEventListener('input', e => { st.pos = +e.target.value; draw(); });
+  sh.body.addEventListener('click', async e => {
+    const b = e.target.closest('[data-cv]'); if (!b) return;
+    if (b.dataset.cv === 'preset') { st.preset = b.dataset.k; }
+    if (b.dataset.cv === 'none') { st.preset = ''; st.url = ''; st.file = null; st.local = ''; st.pos = 50; $('#cv-pos', sh.el).value = 50; }
+    if (b.dataset.cv === 'pick') {
+      const [f] = await pickFile('image/*'); if (!f) return;
+      if (f.size > 25 * 1024 * 1024) return toast('Image trop lourde (25 Mo max)', '⚠️', 'err');
+      st.file = f; st.local = URL.createObjectURL(f); st.preset = '';
+    }
+    draw();
+  });
+  $('#cv-save', sh.el).addEventListener('click', async e => {
+    const btn = e.currentTarget; btnBusy(btn, true, 'Enregistrement…');
+    try {
+      let url = st.url;
+      if (st.file) { $('#cv-prog', sh.el).classList.remove('hidden'); url = (await uploadMedia(st.file, 'posts', r => $('#cv-prog i', sh.el).style.width = Math.round(r * 100) + '%')).url; }
+      const data = { coverPreset: st.preset || FV.delete(), coverUrl: st.preset ? (st.url || FV.delete()) : (url || FV.delete()), coverPos: st.pos };
+      await db.collection('players').doc(S.uid).set(data, { merge: true });
+      const plain = { coverPreset: st.preset || undefined, coverUrl: st.preset ? st.url : url, coverPos: st.pos };
+      Object.assign(S.me, plain); if (S.playersById[S.uid]) Object.assign(S.playersById[S.uid], plain);
+      sh.close(); renderMyProfile(); toast('Bannière mise à jour', '🖼️');
+    } catch (err) { btnBusy(btn, false); toastErr('Bannière non enregistrée', err); }
+  });
 };
 
 A.changeAvatar = async () => {
@@ -287,6 +343,7 @@ function renderSettings() {
       <div class="set-row"><span class="si" style="background:var(--court)"><i class="fa-solid fa-comment"></i></span><span>Messages</span>${sw('nMsg')}</div>
       <div class="set-row"><span class="si" style="background:#14B8C4"><i class="fa-solid fa-basketball"></i></span><span>Matchs et terrains</span>${sw('nMatch')}</div>
       <div class="set-row"><span class="si" style="background:#FF4D8D"><i class="fa-solid fa-heart"></i></span><span>Likes, commentaires, abonnés</span>${sw('nSocial')}</div>
+      <div class="set-row"><span class="si" style="background:#7A5CFF"><i class="fa-solid fa-user-group"></i></span><span>Publications des joueurs suivis<small>Posts, shorts, stories, sondages, matchs</small></span>${sw('nFriends')}</div>
     </div>
     ${S.isAdmin ? `<div class="set-title">Administration</div><div class="set-group"><button class="set-row" data-act="go" data-view="admin"><span class="si" style="background:var(--red)"><i class="fa-solid fa-shield-halved"></i></span><span>Panneau d'administration</span><i class="fa-solid fa-chevron-right"></i></button></div>` : ''}
     <div class="set-title">Compte</div>
@@ -297,7 +354,7 @@ function renderSettings() {
       <button class="set-row" data-act="logout"><span class="si" style="background:var(--faint)"><i class="fa-solid fa-arrow-right-from-bracket"></i></span><span>${S.isGuest ? 'Quitter le mode visiteur' : 'Se déconnecter'}</span></button>
       ${S.isGuest ? '' : `<button class="set-row" data-act="deleteAccount" style="color:var(--red)"><span class="si" style="background:var(--red)"><i class="fa-solid fa-trash"></i></span><span>Supprimer mon compte</span></button>`}
     </div>
-    <p style="text-align:center;color:var(--faint);font-size:12.5px;padding:6px 0 20px">CourtUp v8.1</p>`;
+    <p style="text-align:center;color:var(--faint);font-size:12.5px;padding:6px 0 20px">CourtUp v8.2</p>`;
   requestAnimationFrame(() => placeInk($('#theme-seg')));
   root.querySelectorAll('[data-pref]').forEach(i => i.addEventListener('change', () => {
     const p = lsGet('cu_prefs', {}); p[i.dataset.pref] = i.checked; lsSet('cu_prefs', p);

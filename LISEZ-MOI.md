@@ -1,4 +1,12 @@
-# CourtUp v8.1
+# CourtUp v8.2
+
+**Nouveautés v8.2**
+- **Bannière de profil** : bouton « Bannière » en haut de la couverture. Ta photo (avec réglage de la position) ou 8 bannières CourtUp (Asphalte, Coucher de soleil, Nuit urbaine, Playground, Parquet, Néon, Béton, Ma couleur).
+- **Shorts** : jusqu'à 3 minutes et 250 Mo (avant 60 s / 80 Mo), barre de progression qu'on peut faire glisser, chargement par paquets de 30 (on peut en faire défiler autant qu'on veut), la vidéo suivante se précharge.
+- **Notifications des joueurs suivis** : tes abonnés sont prévenus quand tu publies une photo, une vidéo, un post texte, un short, une story, un sondage ou un match (une alerte par type toutes les 10 min au plus). Réglable : Réglages → « Publications des joueurs suivis ».
+- **Musique dans les stories** : 7 instrumentales CourtUp originales (Boom Bap, Trap, Lo-fi, Drill, Afro, Funk, Hype), générées dans l'app (aucun droit d'auteur), ou un son importé (extrait de 15 s au choix). Nouvel écran de création avec aperçu, fond coloré pour les stories texte.
+- **Photos et vidéos dans les discussions privées et de match**, vérifiées par le **bot de modération** avant l'envoi (analyse sur le téléphone, rien n'est envoyé à un service extérieur) : contenu explicite bloqué et signalé aux admins ; contenu limite flouté chez le destinataire (« Touche pour afficher ») ; 3 contenus bloqués en 24 h → envoi de médias suspendu 24 h. Chaque média reçu a un bouton « Signaler » ; l'admin voit le média (flouté) et peut supprimer le message.
+- ⚠️ **À republier dans Firebase** : `storage.rules` (nouveaux dossiers `chat` et `music`, tailles) **et** `firestore.rules` (suppression des messages signalés par un admin).
 
 **Nouveautés v8.1**
 - **Matchs** : l'organisateur et les inscrits sont notifiés quand un joueur quitte (ou rejoint) le match, avec le nombre de places restantes ; un message automatique l'annonce aussi dans la discussion du match.
