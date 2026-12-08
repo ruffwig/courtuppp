@@ -255,4 +255,4 @@ function waitlistButton(btn, topic, label) {
   });
 }
 
-VIEW_HOOKS.home = () => { renderHub(); loadHubWeather(); };
+VIEW_HOOKS.home = () => { renderHub(); loadHubWeather(); homeMapHook(); };

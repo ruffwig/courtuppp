@@ -95,6 +95,7 @@ function openOnboarding() {
       if (st.step < STEPS - 1) { st.step++; return draw(); }
       btnBusy(b, true, 'Enregistrement…');
       const data = { onboarded: true, savedCourts: [...st.saved] };
+      if (st.center) lsSet('cu_center', st.center);
       if (st.city) data.city = st.city.slice(0, 40);
       if (st.position) data.position = st.position;
       if (st.skill) data.skill = st.skill;

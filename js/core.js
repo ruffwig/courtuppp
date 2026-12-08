@@ -268,54 +268,79 @@ function go(view, fromHistory = false) {
   if (!$('#v-' + view)) return;
   if (view === 'admin' && !S.isAdmin) { toast('Réservé aux administrateurs', '🚫', 'err'); return; }
   if (!fromHistory && view !== S.view) {
-    const tabs = ['home', 'map', 'shorts', 'profile'];
-    if (!tabs.includes(view)) { S.prevViews.push(S.view); armHistory(); }
+    if (!ROOT_VIEWS.includes(view)) { S.prevViews.push(S.view); armHistory(); }
     else S.prevViews = [];
   }
   S.view = view;
+  if (COMM_VIEWS.includes(view)) lsSet('cu_comm', view === 'messages' && typeof msgTab !== 'undefined' && msgTab === 'players' ? 'players' : view);
   $$('.view').forEach(v => v.classList.toggle('active', v.id === 'v-' + view));
-  $$('#nav .nav-btn').forEach(b => b.classList.toggle('active', b.dataset.view === view));
+  const navKey = COMM_VIEWS.includes(view) ? 'community' : view;
+  $$('#nav .nav-btn').forEach(b => b.classList.toggle('active', b.dataset.view === navKey));
   renderTopbar(view);
   setNavBadge(view, 0);
   requestAnimationFrame(() => $$('#v-' + view + ' .seg').forEach(placeInk));
   VIEW_HOOKS[view] && VIEW_HOOKS[view]();
 }
-A.go = el => go(el.dataset.view);
+/* Onglets du bas : Accueil · Communauté (shorts, messages, joueurs, matchs) · Activité · Profil */
+const COMM_VIEWS = ['shorts', 'messages', 'matches'];
+const ROOT_VIEWS = ['home', 'profile', 'notifs', ...COMM_VIEWS];
+function goCommunity(k) {
+  k = k || lsGet('cu_comm', 'shorts');
+  if (k === 'players' || k === 'messages') {
+    go('messages');
+    const b = $(`#v-messages .seg-btn[data-tab="${k === 'players' ? 'players' : 'convs'}"]`);
+    if (b && typeof A.msgTab === 'function') A.msgTab(b);
+    lsSet('cu_comm', k); renderTopbar('messages');
+    return;
+  }
+  go(COMM_VIEWS.includes(k) ? k : 'shorts');
+}
+A.go = el => el.dataset.view === 'community' ? goCommunity() : go(el.dataset.view);
+A.comm = el => goCommunity(el.dataset.k);
 A.back = () => { go(S.prevViews.length ? S.prevViews.pop() : 'home', true); };
 
 function setNavBadge(key, n) {
-  const el = $('#nb-' + key); if (!el) return;
   if (S.view === key && key !== 'messages') n = 0;
-  el.textContent = n > 99 ? '99+' : n;
-  el.classList.toggle('on', n > 0);
+  S.nb = S.nb || {}; S.nb[key] = n;
+  $$(`#nb-${key}, [data-nb="${key}"]`).forEach(el => { el.textContent = n > 99 ? '99+' : n; el.classList.toggle('on', n > 0); });
 }
 function setDot(id, n) {
   S.counts[id] = n;
-  const el = $('#' + id); if (!el) return;
-  el.textContent = n > 99 ? '99+' : n;
-  el.classList.toggle('on', n > 0);
+  $$(`#${id}, [data-dot="${id}"]`).forEach(el => { el.textContent = n > 99 ? '99+' : n; el.classList.toggle('on', n > 0); });
 }
 
 /* ───────── Barre du haut (selon l'onglet) ───────── */
 const LOGO = `<span class="logo"><svg viewBox="0 0 64 64"><use href="#ball"/></svg><span class="wordmark">Court<span>Up</span></span></span>`;
 function renderTopbar(view = S.view) {
   document.body.dataset.view = view; // utilisé par le style (barres en verre selon la page)
+  const comm = COMM_VIEWS.includes(view);
+  document.body.classList.toggle('in-comm', comm);
   const tb = $('#topbar'); if (!tb) return;
-  const tabs = { home: 1, map: 1, shorts: 1, profile: 1 };
-  tb.classList.toggle('hide', !tabs[view]);
-  if (!tabs[view]) return;
-  const dot = id => `<span class="dot-count${id === 'notif-count' ? ' dot' : ''}" id="${id}"></span>`;
-  const bell = `<button class="icon-btn" data-act="go" data-view="notifs" aria-label="Notifications"><i class="fa-regular fa-bell"></i>${dot('notif-count')}</button>`;
-  const msgs = `<button class="icon-btn" data-act="go" data-view="messages" aria-label="Messages"><i class="fa-regular fa-paper-plane"></i>${dot('msg-count')}</button>`;
+  const shown = { home: 1, map: 1, profile: 1, shorts: 1, messages: 1, matches: 1 };
+  tb.classList.toggle('hide', !shown[view]);
+  if (!shown[view]) return;
+  const dot = id => `<span class="dot-count" data-dot="${id}"></span>`;
+  const msgs = `<button class="icon-btn" data-act="comm" data-k="messages" aria-label="Messages"><i class="fa-regular fa-paper-plane"></i>${dot('msg-count')}</button>`;
   const admin = S.isAdmin ? `<button class="icon-btn" data-act="go" data-view="admin" aria-label="Administration"><i class="fa-solid fa-shield-halved"></i>${dot('admin-count')}</button>` : '';
+  const search = `<button class="icon-btn" data-act="openSearch" aria-label="Rechercher"><i class="fa-solid fa-magnifying-glass"></i></button>`;
   let l = '', c = '', r = '';
-  if (view === 'home') { l = msgs; c = LOGO; r = `<button class="icon-btn" data-act="openSearch" aria-label="Rechercher"><i class="fa-solid fa-magnifying-glass"></i></button>${bell}`; }
-  if (view === 'map') { c = '<span class="tb-title">Terrains</span>'; r = msgs + bell; }
-  if (view === 'shorts') { c = '<span class="tb-title">Shorts</span>'; r = `<button class="icon-btn" data-act="newShort" aria-label="Publier un short"><i class="fa-solid fa-video"></i></button>`; }
+  if (view === 'home') { l = msgs; c = LOGO; r = search + admin; }
+  if (view === 'map') { l = `<button class="icon-btn" data-act="back" aria-label="Retour"><i class="fa-solid fa-chevron-left"></i></button>`; c = '<span class="tb-title">Terrains</span>'; r = `<button class="icon-btn" data-act="locateMe" aria-label="Me localiser"><i class="fa-solid fa-location-crosshairs"></i></button>`; }
   if (view === 'profile') { c = '<span class="tb-title">Profil</span>'; r = admin + `<button class="icon-btn" data-act="go" data-view="settings" aria-label="Réglages"><i class="fa-solid fa-gear"></i></button>`; }
+  if (comm) {
+    const k = view === 'messages' ? (typeof msgTab !== 'undefined' && msgTab === 'players' ? 'players' : 'messages') : view;
+    c = '<span class="tb-title">Communauté</span>';
+    r = (view === 'shorts' ? `<button class="icon-btn" data-act="newShort" aria-label="Publier un short"><i class="fa-solid fa-video"></i></button>`
+      : view === 'matches' ? `<button class="icon-btn" data-act="openCreateMatch" aria-label="Créer un match"><i class="fa-solid fa-plus"></i></button>` : '') + search;
+    const pills = [['shorts', 'Shorts', ''], ['messages', 'Messages', 'msg-count'], ['players', 'Joueurs', ''], ['matches', 'Matchs', '']];
+    tb.dataset.seg = '1';
+    $('#tb-seg') || tb.insertAdjacentHTML('beforeend', '<div class="tb-seg" id="tb-seg" role="tablist"></div>');
+    $('#tb-seg').innerHTML = pills.map(([key, lab, d]) => `<button class="comm-pill ${key === k ? 'on' : ''}" role="tab" aria-selected="${key === k}" data-act="comm" data-k="${key}">${lab}${d ? dot(d) : key === 'matches' ? '<span class="dot-count" data-nb="matches"></span>' : ''}</button>`).join('');
+  } else { delete tb.dataset.seg; $('#tb-seg') && $('#tb-seg').remove(); }
   tb.classList.toggle('titled', view !== 'home');
   $('#tb-left').innerHTML = l; $('#tb-center').innerHTML = c; $('#tb-right').innerHTML = r;
   Object.entries(S.counts).forEach(([id, n]) => setDot(id, n));
+  Object.entries(S.nb || {}).forEach(([k, n]) => setNavBadge(k, n));
 }
 
 /* ───────── Délégation d'évènements ───────── */

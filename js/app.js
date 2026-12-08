@@ -18,7 +18,7 @@ function startApp() {
   loadStories();
   listenCheckins();
   listenCalls();
-  renderHub(); loadHubWeather();
+  renderHub(); loadHubWeather(); homeMapHook();
   loadFeed();
   startAdmin();
 

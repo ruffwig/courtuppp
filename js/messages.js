@@ -58,6 +58,7 @@ A.msgTab = el => {
   $('#msg-convs').classList.toggle('hidden', msgTab !== 'convs');
   $('#msg-players').classList.toggle('hidden', msgTab !== 'players');
   if (msgTab === 'players') renderPlayers();
+  if (S.view === 'messages') { lsSet('cu_comm', msgTab === 'players' ? 'players' : 'messages'); renderTopbar('messages'); }
 };
 A.playerFilter = el => { playerFilter = el.dataset.f; $$('#msg-players .chip').forEach(c => c.classList.toggle('active', c === el)); renderPlayers(); };
 A.dm = el => { const p = S.playersById[el.dataset.id] || {}; openChat(el.dataset.id, p.name, p.avatarUrl); };

@@ -33,7 +33,10 @@ function playersAt(t) {
 /* ───────── Initialisation ───────── */
 function initMap() {
   if (map) { setTimeout(() => map.invalidateSize(), 60); return; }
-  map = L.map('map', { zoomControl: false, attributionControl: true, preferCanvas: true, tap: true }).setView(S.coords ? [S.coords.lat, S.coords.lng] : CU_CONFIG.defaultCenter, 13);
+  const c0 = pendingView || (S.coords ? { lat: S.coords.lat, lng: S.coords.lng, z: 13 } : homeCenter());
+  map = L.map('map', { zoomControl: false, attributionControl: true, preferCanvas: true, tap: true }).setView([c0.lat, c0.lng], c0.z || 13);
+  pendingView = null;
+  setMapGestures();
   // Fonds Esri « Canvas » : gratuits et sans clé (CARTO exige désormais une clé API)
   const att = 'Tuiles © <a href="https://www.esri.com" target="_blank" rel="noopener">Esri</a>, HERE, Garmin, © OpenStreetMap';
   const esri = (name, extra = {}) => L.tileLayer(`https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/${name}/MapServer/tile/{z}/{y}/{x}`, { maxNativeZoom: 16, maxZoom: 19, attribution: att, ...extra });
@@ -62,7 +65,7 @@ const loadedBands = [];      // bandes de latitude déjà chargées [sud, nord]
 let bandLoading = null;
 function syncCourts() {
   S.courts = [...courtMap.values()];
-  renderMarkers(); renderTerrainsPage();
+  renderMarkers(); renderTerrainsPage(); renderMiniMapSoon();
   if (courtSheet && courtSheet.courtId && courtMap.has(courtSheet.courtId)) fillCourtSheet(courtMap.get(courtSheet.courtId));
 }
 const syncCourtsSoon = debounce(syncCourts, 60);
@@ -247,10 +250,75 @@ let mapFullClose = null, fullByAdd = false;
 A.toggleMapFull = () => {
   const card = $('#map-card'); const full = !card.classList.contains('full');
   const btn = $('[data-act="toggleMapFull"] i');
-  const apply = on => { card.classList.toggle('full', on); btn.className = 'fa-solid ' + (on ? 'fa-compress' : 'fa-expand'); setTimeout(() => map && map.invalidateSize(), 320); };
+  const apply = on => { card.classList.toggle('full', on); btn.className = 'fa-solid ' + (on ? 'fa-compress' : 'fa-expand'); setMapGestures(); setTimeout(() => map && map.invalidateSize(), 320); };
   if (full) { apply(true); mapFullClose = () => { apply(false); mapFullClose = null; fullByAdd = false; if (addMode) A.toggleAddMode(); }; pushLayer(mapFullClose); }
   else if (mapFullClose) { const f = mapFullClose; dropLayer(f); f(); }
 };
+
+/* Écran tactile : dans la page, la carte ne « vole » pas le défilement (un doigt fait défiler la page).
+   Toucher la carte l'ouvre en plein écran, où on la déplace librement. */
+const TOUCH = matchMedia('(pointer: coarse)').matches;
+function setMapGestures() {
+  if (!map) return;
+  const full = $('#map-card') && $('#map-card').classList.contains('full');
+  const free = !TOUCH || full || addMode;
+  ['dragging', 'touchZoom', 'doubleClickZoom'].forEach(h => map[h] && (free ? map[h].enable() : map[h].disable()));
+  $('#map-card') && $('#map-card').classList.toggle('locked', !free);
+}
+let pendingView = null;
+function homeCenter() {
+  const c = lsGet('cu_center', null);
+  if (c && c.lat) return { lat: c.lat, lng: c.lng, z: 13 };
+  return { lat: CU_CONFIG.defaultCenter[0], lng: CU_CONFIG.defaultCenter[1], z: 13 };
+}
+/* ───────── Mini-carte de l'accueil ───────── */
+let mini = null, miniLayer = null, miniTiles = null, miniTileKey = null;
+function miniCenter() { return S.coords ? { lat: S.coords.lat, lng: S.coords.lng, z: 13 } : homeCenter(); }
+function initMiniMap() {
+  if (mini || !window.L || !$('#mini-map')) return;
+  const c = miniCenter();
+  mini = L.map('mini-map', { zoomControl: false, attributionControl: false, dragging: false, touchZoom: false, scrollWheelZoom: false, doubleClickZoom: false, boxZoom: false, keyboard: false, tap: false, preferCanvas: true }).setView([c.lat, c.lng], c.z);
+  const esri = n => L.tileLayer(`https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/${n}/MapServer/tile/{z}/{y}/{x}`, { maxNativeZoom: 16, maxZoom: 19 });
+  miniTiles = { dark: L.layerGroup([esri('World_Dark_Gray_Base'), esri('World_Dark_Gray_Reference')]), light: L.layerGroup([esri('World_Light_Gray_Base'), esri('World_Light_Gray_Reference')]) };
+  const theme = () => { const k = document.documentElement.dataset.theme === 'light' ? 'light' : 'dark'; if (k === miniTileKey) return; if (miniTileKey) mini.removeLayer(miniTiles[miniTileKey]); miniTiles[k].addTo(mini); miniTileKey = k; };
+  theme(); new MutationObserver(theme).observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme'] });
+  miniLayer = L.layerGroup().addTo(mini);
+  loadCourtsAround(c.lat, c.lng, .12).catch(() => {});
+  renderMiniMap();
+}
+function renderMiniMap() {
+  const list = $('#hc-list'); if (!list) return;
+  const c = miniCenter();
+  if (mini) {
+    if (S.coords && !mini._centeredOnMe) { mini.setView([c.lat, c.lng], 13); mini._centeredOnMe = true; }
+    miniLayer.clearLayers();
+    const b = mini.getBounds().pad(.2);
+    S.courts.filter(t => b.contains([t.lat, t.lng])).slice(0, 400).forEach(t => {
+      const n = playersAt(t).length;
+      if (n) miniLayer.addLayer(L.marker([t.lat, t.lng], { icon: L.divIcon({ className: '', iconSize: [30, 30], iconAnchor: [15, 15], html: `<span class="mini-live">${n}</span>` }), interactive: false }));
+      else miniLayer.addLayer(L.circleMarker([t.lat, t.lng], { radius: 5, color: '#fff', weight: 1.5, fillColor: getComputedStyle(document.documentElement).getPropertyValue('--ball').trim() || '#FF6A00', fillOpacity: 1, interactive: false }));
+    });
+    if (S.coords) miniLayer.addLayer(L.circleMarker([S.coords.lat, S.coords.lng], { radius: 7, color: '#fff', weight: 3, fillColor: '#0A84FF', fillOpacity: 1, interactive: false }));
+  }
+  const near = S.courts.map(t => [distM(c.lat, c.lng, t.lat, t.lng), t]).filter(([d]) => d < 15000).sort((a, b) => a[0] - b[0]).slice(0, 8);
+  const live = S.courts.reduce((n, t) => n + (distM(c.lat, c.lng, t.lat, t.lng) < 15000 ? playersAt(t).length : 0), 0);
+  $('#hc-live').innerHTML = live ? `<span class="live-dot"></span>${plural(live, 'joueur')} sur les terrains` : '';
+  list.innerHTML = near.length ? near.map(([d, t]) => {
+    const n = playersAt(t).length, r = courtRating(t);
+    return `<button class="hc-card" data-act="hcCourt" data-id="${esc(t.id)}"><img src="${esc(courtImg(t))}" alt="" loading="lazy" onerror="this.src='${COURT_IMG}'"><div><b>${esc(t.name || 'Terrain')}</b><small>${fmtDist(d)}${n ? ` · <span class="hc-n">${n} sur place</span>` : r.n ? ` · ★ ${r.avg.toFixed(1).replace('.', ',')}` : ''}</small></div></button>`;
+  }).join('') : `<div class="hc-empty">${S.coords ? 'Aucun terrain connu à moins de 15 km.' : 'Active ta position pour voir les terrains autour de toi.'} <button class="link-btn" data-act="openFullMap" data-focus="add">Ajouter un terrain</button></div>`;
+}
+const renderMiniMapSoon = debounce(() => { if (S.view === 'home') renderMiniMap(); }, 250);
+A.hcCourt = (el, e) => { e && e.stopPropagation(); openCourtById(el.dataset.id); };
+A.openFullMap = el => {
+  if (mini) { const c = mini.getCenter(); pendingView = { lat: c.lat, lng: c.lng, z: mini.getZoom() + 1 }; }
+  const focus = el && el.dataset.focus;
+  go('map');
+  if (map && pendingView) { map.setView([pendingView.lat, pendingView.lng], pendingView.z); pendingView = null; }
+  if (focus === 'search') setTimeout(() => $('#map-search') && $('#map-search').focus(), 350);
+  if (focus === 'add') setTimeout(() => { if (!addMode) A.toggleAddMode(); }, 450);
+};
+function homeMapHook() { requestAnimationFrame(() => { initMiniMap(); if (mini) { mini.invalidateSize(); renderMiniMap(); } }); }
 
 /* ───────── Géolocalisation ───────── */
 function startGeo() {
@@ -260,7 +328,7 @@ function startGeo() {
   geoWatch = navigator.geolocation.watchPosition(pos => {
     S.coords = { lat: pos.coords.latitude, lng: pos.coords.longitude };
     placeMe();
-    if (firstFix) { firstFix = false; if (map) map.setView([S.coords.lat, S.coords.lng], 14); loadCourtsAround(S.coords.lat, S.coords.lng, 0.15); renderTerrainsPage(); }
+    if (firstFix) { firstFix = false; if (map) map.setView([S.coords.lat, S.coords.lng], 14); loadCourtsAround(S.coords.lat, S.coords.lng, 0.15); renderTerrainsPage(); renderMiniMapSoon(); }
     if (Date.now() - lastPub > 60000) { lastPub = Date.now(); publishPresence(); checkArrival(); }
   }, err => { if (err.code === 1) console.info('Géolocalisation refusée'); }, { enableHighAccuracy: true, maximumAge: 15000, timeout: 20000 });
 }
@@ -578,6 +646,7 @@ A.toggleAddMode = el => {
   if (!addMode && newMarker) { map.removeLayer(newMarker); newMarker = null; }
 };
 function onMapClick(e) {
+  if (TOUCH && !addMode && !$('#map-card').classList.contains('full')) { A.toggleMapFull(); return; }
   if (!addMode) return;
   if (newMarker) map.removeLayer(newMarker);
   newMarker = L.marker(e.latlng, { icon: L.divIcon({ className: '', html: `<div class="new-pin">${PIN_SVG}</div>`, iconSize: [40, 50], iconAnchor: [20, 49] }) }).addTo(map);

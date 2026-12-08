@@ -16,8 +16,8 @@
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&family=Poppins:ital,wght@1,800;1,900&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.2/css/all.min.css">
 <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
-<link rel="stylesheet" href="./css/style.css?v=9.1.0">
-<link rel="stylesheet" href="./css/glass.css?v=9.1.0">
+<link rel="stylesheet" href="./css/style.css?v=10.0.0">
+<link rel="stylesheet" href="./css/glass.css?v=10.0.0">
 <script>
   // Thème appliqué avant le rendu pour éviter le flash
   (function(){try{var t=localStorage.getItem('cu_theme')||'dark';var d=t==='dark'||(t==='auto'&&matchMedia('(prefers-color-scheme: dark)').matches);document.documentElement.dataset.theme=d?'dark':'light';var a=localStorage.getItem('cu_accent');if(a)document.documentElement.style.setProperty('--ball',a);}catch(e){}})();
@@ -74,6 +74,16 @@
     <section class="view active" id="v-home" data-tab="home">
       <div class="scroll">
         <div class="stories" id="stories"></div>
+        <section class="home-courts" id="home-courts" aria-label="Terrains autour de toi">
+          <div class="hc-head"><h2>Terrains autour de toi</h2><button class="link-btn" data-act="openFullMap">Carte <i class="fa-solid fa-chevron-right"></i></button></div>
+          <div class="hc-map-wrap" data-act="openFullMap" role="button" aria-label="Ouvrir la carte des terrains">
+            <div id="mini-map"></div>
+            <div class="hc-live" id="hc-live"></div>
+            <span class="hc-open"><i class="fa-solid fa-up-right-and-down-left-from-center"></i> Explorer</span>
+          </div>
+          <div class="hc-list" id="hc-list"></div>
+          <div class="hc-actions"><button class="btn btn-ghost btn-sm" data-act="openFullMap" data-focus="search"><i class="fa-solid fa-magnifying-glass"></i> Rechercher un terrain</button><button class="btn btn-ghost btn-sm" data-act="openFullMap" data-focus="add"><i class="fa-solid fa-plus"></i> Ajouter</button></div>
+        </section>
         <div id="home-hub"></div>
         <div id="feed"></div>
       </div>
@@ -202,9 +212,9 @@
 
   <nav id="nav" aria-label="Navigation principale">
     <button class="nav-btn active" data-act="go" data-view="home"><i class="fa-solid fa-house"></i><span>Accueil</span><em class="nav-badge" id="nb-home"></em></button>
-    <button class="nav-btn" data-act="go" data-view="map"><i class="fa-solid fa-location-dot"></i><span>Terrains</span><em class="nav-badge" id="nb-map"></em></button>
+    <button class="nav-btn" data-act="go" data-view="community"><i class="fa-solid fa-user-group"></i><span>Communauté</span><em class="nav-badge" data-dot="msg-count"></em></button>
     <button class="nav-plus" data-act="openCreate" aria-label="Créer"><i class="fa-solid fa-plus"></i></button>
-    <button class="nav-btn" data-act="go" data-view="shorts"><i class="fa-regular fa-circle-play"></i><span>Shorts</span><em class="nav-badge" id="nb-shorts"></em></button>
+    <button class="nav-btn" data-act="go" data-view="notifs"><i class="fa-regular fa-bell"></i><span>Activité</span><em class="nav-badge" data-dot="notif-count"></em></button>
     <button class="nav-btn" data-act="go" data-view="profile"><i class="fa-regular fa-user"></i><span>Profil</span><em class="nav-badge" id="nb-profile"></em></button>
   </nav>
 </div>
@@ -230,17 +240,17 @@
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore-compat.js" defer></script>
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-storage-compat.js" defer></script>
 <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" defer></script>
-<script src="./js/config.js?v=9.1.0" defer></script>
-<script src="./js/core.js?v=9.1.0" defer></script>
-<script src="./js/auth.js?v=9.1.0" defer></script>
-<script src="./js/feed.js?v=9.1.0" defer></script>
-<script src="./js/map.js?v=9.1.0" defer></script>
-<script src="./js/matches.js?v=9.1.0" defer></script>
-<script src="./js/messages.js?v=9.1.0" defer></script>
-<script src="./js/profile.js?v=9.1.0" defer></script>
-<script src="./js/notifs.js?v=9.1.0" defer></script>
-<script src="./js/hub.js?v=9.1.0" defer></script>
-<script src="./js/calls.js?v=9.1.0" defer></script>
-<script src="./js/app.js?v=9.1.0" defer></script>
+<script src="./js/config.js?v=10.0.0" defer></script>
+<script src="./js/core.js?v=10.0.0" defer></script>
+<script src="./js/auth.js?v=10.0.0" defer></script>
+<script src="./js/feed.js?v=10.0.0" defer></script>
+<script src="./js/map.js?v=10.0.0" defer></script>
+<script src="./js/matches.js?v=10.0.0" defer></script>
+<script src="./js/messages.js?v=10.0.0" defer></script>
+<script src="./js/profile.js?v=10.0.0" defer></script>
+<script src="./js/notifs.js?v=10.0.0" defer></script>
+<script src="./js/hub.js?v=10.0.0" defer></script>
+<script src="./js/calls.js?v=10.0.0" defer></script>
+<script src="./js/app.js?v=10.0.0" defer></script>
 </body>
 </html>

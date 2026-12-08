@@ -1,4 +1,13 @@
-# CourtUp v9.1
+# CourtUp v10
+
+**Nouveautés v10 — navigation repensée, app stable et adaptative**
+- **Barre du bas** : Accueil · **Communauté** · ＋ · **Activité** · Profil. L'onglet Terrains disparaît du bas.
+- **Communauté** : tout ce qui relie les joueurs, avec des pastilles en haut : Shorts · Messages · Joueurs · Matchs (la pastille Messages et l'onglet affichent les messages non lus ; l'app rouvre la dernière pastille utilisée).
+- **Activité** : les notifications, avec leur pastille de nombre (la cloche a quitté la barre du haut).
+- **Terrains sur l'accueil** : section « Terrains autour de toi » en tête, avec mini-carte (joueurs sur place en vert), les terrains les plus proches à faire défiler, « Rechercher un terrain » et « Ajouter ». Toucher la mini-carte ouvre la carte complète (bouton retour pour revenir).
+- **Plus de déplacements inutiles** : sur téléphone, un doigt sur une carte fait défiler la page (toucher la carte l'ouvre en plein écran pour la manipuler) ; plus de rebond de toute l'app, plus de zoom automatique d'iPhone sur les champs, plus de décalage horizontal, hauteurs réservées pour que l'accueil ne saute pas pendant le chargement.
+- **Adaptatif** : téléphone (capsule en bas), tablette (contenu élargi, capsule centrée, grilles plus larges), ordinateur (barre latérale à gauche, contenu centré, accueil sur deux colonnes avec les terrains toujours visibles à droite, shorts en colonne centrée), téléphone à l'horizontale (barres plus basses).
+
 
 **Nouveautés v9.1**
 - **Premier lancement** : présentation en 4 étapes (ville avec suggestions ou « Me localiser », poste et niveau, terrains favoris autour de soi, notifications et installation). Réglages → « Refaire la présentation ».
