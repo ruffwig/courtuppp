@@ -1,0 +1,46 @@
+# CourtUp v6
+
+**Nouveautés v6 (d'après ta maquette « interface premium »)** : palette Orange CourtUp #FF6A00 / Noir profond #0B0B0B / Gris surface #1A1A1A / Gris clair #F4F4F4, logo en italique, barre du bas Accueil · Terrains · + · Shorts · Profil, page Terrains (carte, fiche du terrain sélectionné, matchs à venir, terrains proches), nouvelle fiche terrain (galerie photos, adresse, note, affluence, météo, À propos, Itinéraire et Chat), profil avec photo de couverture et onglets Publications / Shorts / Enregistrés / Stats, bouton « enregistrer » sur les posts et les terrains.
+
+Où trouver quoi : **Messages** = icône avion en haut à gauche de l'accueil ; **Notifications** = cloche ; **Matchs** = page Terrains (« Tout voir ») ou bouton + ; **Réglages** et **Administration** = en haut du Profil.
+
+⚠️ Si tu avais déjà publié `firestore.rules` de la v5, publie à nouveau celui-ci (ajout des photos de terrain envoyées par les joueurs).
+
+
+Version reconstruite : nouvelle interface animée, code découpé en modules et toutes les fonctions branchées sur ta base Firebase existante (`court-social`). Tes joueurs, terrains, matchs, posts et conversations sont conservés : les noms de collections et de champs n'ont pas changé.
+
+## Mise en ligne sur GitHub Pages
+
+1. Décompresse l'archive.
+2. Envoie **tout le contenu** du dossier à la racine du dépôt : `index.html`, `manifest.json`, `sw.js`, les dossiers `css/`, `js/`, `icons/`. Supprime les anciens fichiers (`app.js`, `ui.js`, `chat.js`, `map.js`, `courts.js`, `helpers.js`, `profile.js`, `firebase.js`, `styles.css`), qui ne servent plus.
+3. Settings → Pages → *Deploy from a branch*, branche `main`, dossier `/(root)`.
+4. Dans la console Firebase → Authentication → Paramètres → **Domaines autorisés**, ajoute `ton-pseudo.github.io`.
+
+## À faire une fois dans Firebase (important pour l'admin et les messages)
+
+1. **Règles Firestore** : Firestore Database → Règles → colle le contenu de `firestore.rules` → Publier.
+2. **Règles Storage** : Storage → Règles → colle `storage.rules` → Publier.
+3. **Connexion visiteur** (facultatif) : Authentication → Méthodes de connexion → active « Anonyme ».
+
+Les règles protègent les données : chacun ne modifie que son profil, ses posts et ses messages ; les messages privés ne sont lisibles que par les deux participants ; la modération est réservée aux admins.
+
+## Administrateurs
+
+Un compte est admin si son email est dans `js/config.js` (`adminEmails`), **ou** s'il a un document dans la collection `admins` (id = son uid). Depuis l'app, un admin peut en nommer d'autres (Administration → Vue d'ensemble → « Ajouter un admin », ou depuis la fiche d'un joueur). Si tu changes la liste d'emails dans `config.js`, change-la aussi dans `firestore.rules`.
+
+Le panneau (bouclier en haut) contient : vue d'ensemble et statistiques, terrains à valider (valider / refuser avec motif / modifier / voir sur la carte), terrains en ligne (modifier photo et infos, supprimer, remettre les notes à zéro), joueurs (avertir, suspendre, lever la suspension, remettre l'XP à zéro, supprimer leurs publications, nommer admin), signalements, publications, matchs, journal de modération et annonce à tous les joueurs.
+
+## Ce qui a changé
+
+- **Interface** : nouveau design (thème sombre « asphalte », thème clair, 6 couleurs d'accent), animations, navigation à 5 onglets avec bouton ballon « Créer », fiches qui glissent du bas, bouton retour du téléphone pris en charge.
+- **Messages** : discussions privées en temps réel, « en train d'écrire », vu, compteurs de non-lus corrigés, chat public par terrain, discussion de groupe par match, assistant intégré (répond sans clé d'API).
+- **Fil** : posts avec jusqu'à 4 photos/vidéos, vrais commentaires, sondages, stories 24 h, shorts, mentions @ et #hashtags, signalement.
+- **Carte** : fiche terrain complète (météo, note, joueurs sur place, itinéraire, check-in, chat), assistant en 3 étapes pour proposer un terrain, filtres, recherche.
+- **Matchs** : création liée à un terrain, inscription avec contrôle des places, désinscription, partage.
+- **Profil** : stats, niveaux, badges, abonnés/abonnements, édition, photo compressée automatiquement.
+- **Optimisation** : 777 Ko et 16 000 lignes empilées en « patchs » remplacés par environ 280 Ko de code modulaire et lisible ; écouteurs Firebase qui ne s'accumulent plus ; mise en cache hors ligne (PWA installable).
+- **Sécurité** : suppression du mot de passe admin en clair dans le code et de la commande `makeAdmin()` qui permettait à n'importe qui de devenir admin ; tout texte affiché est échappé.
+
+## Supprimé volontairement
+
+Les faux scores NBA, les faux tournois et le faux historique (données inventées codées en dur), ainsi que le système de live (déjà désactivé). L'onglet Actus affiche de vraies actus basket (BasketUSA, BeBasket, Basket Europe) et le vrai classement des joueurs.

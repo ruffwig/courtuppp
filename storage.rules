@@ -1,0 +1,17 @@
+rules_version = '2';
+// CourtUp — règles Firebase Storage (Storage > Règles)
+service firebase.storage {
+  match /b/{bucket}/o {
+    match /{folder}/{file} {
+      allow read: if true;
+      // chacun n'écrit que des fichiers préfixés par son uid, images ou vidéos, 80 Mo max
+      allow create: if request.auth != null
+        && request.auth.token.firebase.sign_in_provider != 'anonymous'
+        && folder in ['posts', 'shorts', 'stories', 'avatars', 'courts']
+        && file.matches(request.auth.uid + '_.*')
+        && request.resource.size < 80 * 1024 * 1024
+        && (request.resource.contentType.matches('image/.*') || request.resource.contentType.matches('video/.*'));
+      allow delete: if request.auth != null && file.matches(request.auth.uid + '_.*');
+    }
+  }
+}

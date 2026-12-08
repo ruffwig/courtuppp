@@ -1,0 +1,491 @@
+/* ════════════════════════════════════════════════════════
+   CourtUp — carte des terrains
+   ════════════════════════════════════════════════════════ */
+let map = null, markerLayer = null, meMarker = null, tiles = {}, tileKey = null;
+let mapFilter = 'all', addMode = false, newMarker = null, selectedCourt = null;
+let geoWatch = null, firstFix = true;
+const COURT_FALLBACK = '';
+
+const COURT_OPTS = {
+  type: ['Extérieur', 'Intérieur', 'Couvert', 'Demi-terrain'],
+  panneau: ['Standard rectangulaire', 'Panneau Plexiglas', 'Panneau métal', 'Panneau bois', 'Sans panneau', 'Inconnu'],
+  arceau: ['Arceau standard', 'Arceau avec filet', 'Arceau anti-vandalisme', 'Arceau pliable', 'Arceau mural', 'Sans arceau'],
+  sol: ['Bitume', 'Béton', 'Parquet', 'Sol synthétique', 'Carrelage', 'Gravier'],
+  etat: ['Bon état', 'Correct', 'Dégradé'],
+  parking: ['Pas de parking', 'Parking gratuit', 'Parking payant', 'Parking à proximité']
+};
+const OPT_ICO = { 'Extérieur': '☀️', 'Intérieur': '🏟️', 'Couvert': '⛱️', 'Demi-terrain': '◐', 'Bon état': '💎', 'Correct': '👌', 'Dégradé': '💥', 'Bitume': '🛣️', 'Béton': '🧱', 'Parquet': '🪵', 'Sol synthétique': '🟩', 'Carrelage': '🔲', 'Gravier': '🪨', 'Pas de parking': '🚫', 'Parking gratuit': '🅿️', 'Parking payant': '💶', 'Parking à proximité': '📍' };
+
+function courtRating(t) {
+  const r = t.ratings || {}; const v = Object.values(r).filter(n => typeof n === 'number');
+  return v.length ? { avg: v.reduce((a, b) => a + b, 0) / v.length, n: v.length } : { avg: 0, n: 0 };
+}
+function playersAt(t) {
+  const R = CU_CONFIG.courtRadius;
+  return S.players.filter(p => p.online && p.lat && p.lng && distM(p.lat, p.lng, t.lat, t.lng) <= R);
+}
+
+/* ───────── Initialisation ───────── */
+function initMap() {
+  if (map) { setTimeout(() => map.invalidateSize(), 60); return; }
+  map = L.map('map', { zoomControl: false, attributionControl: true, preferCanvas: true, tap: true }).setView(S.coords ? [S.coords.lat, S.coords.lng] : CU_CONFIG.defaultCenter, 13);
+  const att = '© <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OSM</a> © <a href="https://carto.com/attributions" target="_blank" rel="noopener">CARTO</a>';
+  tiles.dark = L.tileLayer('https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png', { attribution: att, subdomains: 'abcd', maxZoom: 20 });
+  tiles.light = L.tileLayer('https://{s}.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}{r}.png', { attribution: att, subdomains: 'abcd', maxZoom: 20 });
+  applyMapTheme();
+  new MutationObserver(applyMapTheme).observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme'] });
+  markerLayer = L.layerGroup().addTo(map);
+  map.on('click', onMapClick);
+  renderMarkers();
+  if (S.coords) placeMe();
+  setTimeout(() => map.invalidateSize(), 120);
+}
+function applyMapTheme() {
+  if (!map) return;
+  const k = document.documentElement.dataset.theme === 'light' ? 'light' : 'dark';
+  if (k === tileKey) return;
+  if (tileKey) map.removeLayer(tiles[tileKey]);
+  tiles[k].addTo(map); tileKey = k;
+}
+
+/* ───────── Terrains (temps réel) ───────── */
+function listenCourts() {
+  let first = true;
+  const unsub = db.collection('terrains').onSnapshot(snap => {
+    const before = S.courts.length;
+    S.courts = snap.docs.map(d => ({ id: d.id, ...d.data() })).filter(t => typeof t.lat === 'number' && typeof t.lng === 'number');
+    S.courts.sort((a, b) => (toDate(b.createdAt) || 0) - (toDate(a.createdAt) || 0));
+    renderMarkers(); renderTerrainsPage();
+    if (!first && S.courts.length > before) setNavBadge('map', S.courts.length - before);
+    first = false;
+    if (courtSheet && courtSheet.courtId) { const t = S.courts.find(c => c.id === courtSheet.courtId); if (t) fillCourtSheet(t); }
+  }, err => console.warn('terrains', err));
+  S.unsubs.push(unsub);
+}
+
+const PIN_SVG = `<svg viewBox="0 0 40 50" aria-hidden="true"><path d="M20 48.5S3.5 30.6 3.5 19a16.5 16.5 0 0 1 33 0C36.5 30.6 20 48.5 20 48.5z" fill="var(--ball)" stroke="#fff" stroke-width="2"/><g fill="none" stroke="#fff" stroke-width="1.8" stroke-linecap="round"><circle cx="20" cy="19" r="9"/><path d="M11 19h18M20 10v18M14.2 12.3c2.4 1.9 3.6 4.1 3.6 6.7s-1.2 4.8-3.6 6.7M25.8 12.3c-2.4 1.9-3.6 4.1-3.6 6.7s1.2 4.8 3.6 6.7"/></g></svg>`;
+const COURT_IMG = './icons/court-default.jpg';
+const courtImg = t => safeUrl(t.imageUrl) || (t.photos || []).map(safeUrl).find(Boolean) || COURT_IMG;
+function pinIcon(t) {
+  const r = courtRating(t);
+  const live = playersAt(t).length > 0;
+  return L.divIcon({
+    className: '', iconSize: [40, 50], iconAnchor: [20, 49],
+    html: `<div class="pin ${live ? 'live' : ''} ${selectedCourt === t.id ? 'sel' : ''}">${PIN_SVG}${r.n ? `<span class="pin-rate"><i class="fa-solid fa-star"></i>${r.avg.toFixed(1).replace('.', ',')}</span>` : ''}</div>`
+  });
+}
+function filteredCourts() {
+  return S.courts.filter(t => {
+    if (mapFilter === 'all') return true;
+    if (mapFilter === 'live') return playersAt(t).length > 0;
+    if (mapFilter === 'top') return courtRating(t).avg >= 4;
+    return t.type === mapFilter;
+  });
+}
+function renderMarkers() {
+  if (!map || !markerLayer) return;
+  markerLayer.clearLayers();
+  filteredCourts().forEach(t => {
+    const m = L.marker([t.lat, t.lng], { icon: pinIcon(t), riseOnHover: true, title: t.name || 'Terrain', zIndexOffset: selectedCourt === t.id ? 500 : 0 });
+    m.on('click', e => { L.DomEvent.stopPropagation(e); if (addMode) return; if (selectedCourt === t.id) openCourt(t.id); else selectCourt(t.id, false); });
+    markerLayer.addLayer(m);
+  });
+}
+const FILTER_LABELS = { all: 'Tous', 'Extérieur': 'Extérieur', 'Couvert': 'Couvert', 'Intérieur': 'Intérieur', 'Demi-terrain': 'Demi-terrain', live: 'Joueurs présents', top: 'Mieux notés (4★ et +)' };
+A.mapFilters = () => {
+  const sh = sheet({ title: 'Filtrer les terrains', body: `<div class="chips" style="flex-wrap:wrap">${Object.entries(FILTER_LABELS).map(([k, l]) => `<button class="chip ${mapFilter === k ? 'active' : ''}" data-f="${esc(k)}">${esc(l)}</button>`).join('')}</div>` });
+  sh.body.addEventListener('click', e => {
+    const c = e.target.closest('[data-f]'); if (!c) return;
+    mapFilter = c.dataset.f; sh.close();
+    $('#filter-dot').classList.toggle('hidden', mapFilter === 'all');
+    renderMarkers(); renderTerrainsPage();
+    toast(FILTER_LABELS[mapFilter] + ' : ' + plural(filteredCourts().length, 'terrain'), '📍');
+  });
+};
+A.mapFilter = el => { mapFilter = el.dataset.f; renderMarkers(); renderTerrainsPage(); };
+
+/* ───────── Page Terrains ───────── */
+function courtDist(t) { return S.coords ? distM(S.coords.lat, S.coords.lng, t.lat, t.lng) : null; }
+function courtSub(t) { const d = courtDist(t); return [t.city || t.type || 'Terrain', d != null ? fmtDist(d).replace('.', ',') : ''].filter(Boolean).join(' · '); }
+function selectCourt(id, pan = true) {
+  selectedCourt = id; renderMarkers(); renderCourtCard();
+  const t = S.courts.find(c => c.id === id);
+  if (t && map && pan) map.panTo([t.lat, t.lng], { animate: true });
+}
+function renderCourtCard() {
+  const el = $('#court-card'); if (!el) return;
+  const list = filteredCourts();
+  let t = S.courts.find(c => c.id === selectedCourt);
+  if (!t && list.length) t = list.slice().sort((a, b) => (courtDist(a) ?? 1e12) - (courtDist(b) ?? 1e12))[0];
+  if (!t) { el.innerHTML = `<div class="empty" style="padding:26px"><b>Aucun terrain ici</b>Ajoute le premier avec le bouton sur la carte.</div>`; return; }
+  const r = courtRating(t);
+  el.innerHTML = `<div class="court-card" data-act="openCourtCard" data-id="${t.id}">
+    <img src="${esc(courtImg(t))}" alt="" onerror="this.src='${COURT_IMG}'">
+    <div class="cc-main"><b>${esc(t.name || 'Terrain')}</b><small>${esc(courtSub(t))}</small>
+      <div class="rate"><i class="fa-solid fa-star"></i>${r.n ? r.avg.toFixed(1).replace('.', ',') : '—'} <span>(${r.n ? plural(r.n, 'avis', 'avis') : 'pas encore noté'})</span></div></div>
+    <span class="cc-go"><i class="fa-solid fa-chevron-right"></i></span></div>`;
+}
+A.openCourtCard = el => openCourt(el.dataset.id);
+function renderTerrainsPage() {
+  if (!$('#near-list')) return;
+  renderCourtCard();
+  const q = ($('#map-search').value || '').trim().toLowerCase();
+  let list = filteredCourts().filter(t => !q || [t.name, t.city, t.type, t.sol].some(v => (v || '').toLowerCase().includes(q)));
+  list.sort((a, b) => (courtDist(a) ?? 1e12) - (courtDist(b) ?? 1e12));
+  $('#near-count').textContent = list.length ? plural(list.length, 'terrain') : '';
+  $('#near-list').innerHTML = list.slice(0, 12).map(t => {
+    const r = courtRating(t), here = playersAt(t).length, d = courtDist(t);
+    return `<div class="row near-row" data-act="openCourtCard" data-id="${t.id}"><img src="${esc(courtImg(t))}" alt="" loading="lazy" onerror="this.src='${COURT_IMG}'">
+      <div class="row-main"><b>${esc(t.name || 'Terrain')}</b><small>${esc(t.type || 'Extérieur')}${r.n ? ' · ★ ' + r.avg.toFixed(1).replace('.', ',') : ''}${here ? ' · ' + plural(here, 'joueur') + ' sur place' : ''}</small></div>
+      <div class="row-side">${d != null ? fmtDist(d) : ''}</div></div>`;
+  }).join('') || `<div class="empty" style="padding:24px">${q ? 'Aucun terrain pour « ' + esc(q) + ' »' : 'Aucun terrain pour ce filtre'}</div>`;
+  if (typeof renderMapMatches === 'function') renderMapMatches();
+}
+window.renderTerrainsPage = renderTerrainsPage;
+let mapFullClose = null, fullByAdd = false;
+A.toggleMapFull = () => {
+  const card = $('#map-card'); const full = !card.classList.contains('full');
+  const btn = $('[data-act="toggleMapFull"] i');
+  const apply = on => { card.classList.toggle('full', on); btn.className = 'fa-solid ' + (on ? 'fa-compress' : 'fa-expand'); setTimeout(() => map && map.invalidateSize(), 320); };
+  if (full) { apply(true); mapFullClose = () => { apply(false); mapFullClose = null; fullByAdd = false; if (addMode) A.toggleAddMode(); }; pushLayer(mapFullClose); }
+  else if (mapFullClose) { const f = mapFullClose; dropLayer(f); f(); }
+};
+
+/* ───────── Géolocalisation ───────── */
+function startGeo() {
+  if (!navigator.geolocation || lsGet('cu_prefs', {}).geo === false) return;
+  if (geoWatch != null) return;
+  let lastPub = 0;
+  geoWatch = navigator.geolocation.watchPosition(pos => {
+    S.coords = { lat: pos.coords.latitude, lng: pos.coords.longitude };
+    placeMe();
+    if (firstFix) { firstFix = false; if (map) map.setView([S.coords.lat, S.coords.lng], 14); renderTerrainsPage(); }
+    if (Date.now() - lastPub > 60000) { lastPub = Date.now(); publishPresence(); checkArrival(); }
+  }, err => { if (err.code === 1) console.info('Géolocalisation refusée'); }, { enableHighAccuracy: true, maximumAge: 15000, timeout: 20000 });
+}
+function placeMe() {
+  if (!map || !S.coords) return;
+  const ll = [S.coords.lat, S.coords.lng];
+  if (meMarker) meMarker.setLatLng(ll);
+  else meMarker = L.marker(ll, { icon: L.divIcon({ className: '', html: '<div class="me-pin"><i></i></div>', iconSize: [22, 22], iconAnchor: [11, 11] }), zIndexOffset: 1000, interactive: false }).addTo(map);
+}
+A.locateMe = () => {
+  if (!navigator.geolocation) return toast('Géolocalisation non disponible', '⚠️', 'err');
+  if (S.coords && map) { map.flyTo([S.coords.lat, S.coords.lng], 15, { duration: .8 }); return; }
+  navigator.geolocation.getCurrentPosition(p => {
+    S.coords = { lat: p.coords.latitude, lng: p.coords.longitude }; placeMe();
+    map && map.flyTo([S.coords.lat, S.coords.lng], 15, { duration: .8 });
+    startGeo();
+  }, () => toast('Autorise la localisation dans ton navigateur', '📍', 'err'), { enableHighAccuracy: true, timeout: 15000 });
+};
+
+/* Notifie les abonnés quand j'arrive sur un terrain (une fois par terrain et par jour) */
+function checkArrival() {
+  if (!S.coords || S.isGuest) return;
+  let best = null, bd = Infinity;
+  S.courts.forEach(t => { const d = distM(S.coords.lat, S.coords.lng, t.lat, t.lng); if (d < bd) { bd = d; best = t; } });
+  if (!best || bd > CU_CONFIG.courtRadius) return;
+  const key = 'cu_arrival_' + best.id + '_' + new Date().toDateString();
+  if (lsGet(key, false)) return; lsSet(key, true);
+  publishPresence({ lastCourt: best.name || '', lastCourtId: best.id });
+  const followers = (S.me.followers || []).slice(0, 400);
+  if (!followers.length) return;
+  const batch = db.batch();
+  followers.forEach(fid => batch.set(db.collection('notifications').doc(), {
+    toId: fid, fromId: S.uid, fromName: S.name, fromAvatar: S.avatar || '', type: 'court_arrival',
+    courtId: best.id, courtName: best.name || 'un terrain', title: 'Sur le terrain', body: `${S.name} est à ${best.name || 'un terrain'}`,
+    read: false, seen: false, createdAt: TS()
+  }));
+  batch.commit().catch(() => {});
+}
+
+/* ───────── Recherche de ville ───────── */
+async function searchPlace(q) {
+  if (!q.trim()) return;
+  try {
+    const local = S.courts.find(t => (t.name || '').toLowerCase().includes(q.toLowerCase()));
+    if (local) { map.flyTo([local.lat, local.lng], 16, { duration: .8 }); selectCourt(local.id, false); return; }
+    const r = await fetch(`https://nominatim.openstreetmap.org/search?q=${encodeURIComponent(q)}&format=json&limit=1&accept-language=fr`);
+    const d = await r.json();
+    if (d[0]) map.flyTo([+d[0].lat, +d[0].lon], 14, { duration: .9 });
+    else toast('Aucun lieu trouvé pour « ' + q + ' »', '🔍');
+  } catch (e) { toast('Recherche indisponible', '⚠️', 'err'); }
+}
+
+/* ───────── Fiche terrain (popup maquette) ───────── */
+let courtSheet = null;
+function openCourt(id) {
+  const t = S.courts.find(c => c.id === id); if (!t) return toast('Terrain introuvable', '⚠️');
+  if (selectedCourt !== id) { selectedCourt = id; renderMarkers(); renderCourtCard(); }
+  if (courtSheet) courtSheet.close();
+  courtSheet = sheet({
+    cls: 'court-pop', body: '<div id="court-detail"></div>',
+    foot: `<div class="pop-foot" style="display:flex;gap:10px;flex:1"><button class="btn btn-line" data-act="courtGo" data-id="${t.id}"><i class="fa-solid fa-location-arrow"></i> Itinéraire</button><button class="btn btn-ball" data-act="courtChat" data-id="${t.id}"><i class="fa-regular fa-comment"></i> Chat</button></div>`,
+    onClose: () => { courtSheet = null; }
+  });
+  courtSheet.courtId = id;
+  fillCourtSheet(t);
+  fetchWeather(t.lat, t.lng).then(w => { const el = $('#pop-weather'); if (el && w) el.innerHTML = `<span class="pt-ico">${w.ico}</span><div><b>${w.t}°C</b><small>${esc(w.label)}</small></div>`; });
+  courtAddress(t).then(a => { const el = $('#pop-addr-txt'); if (el && a) el.textContent = a; });
+}
+window.openCourt = openCourt;
+async function courtAddress(t) {
+  if (t.address) return t.address;
+  const k = 'cu_addr_' + t.id; const c = lsGet(k, null); if (c) return c;
+  try {
+    const r = await fetch(`https://nominatim.openstreetmap.org/reverse?format=json&lat=${t.lat}&lon=${t.lng}&zoom=17&accept-language=fr`);
+    const d = await r.json(); const a = d.address || {};
+    const txt = [[a.house_number, a.road || a.pedestrian || a.square || a.park].filter(Boolean).join(' '), [a.postcode, a.city || a.town || a.village || a.suburb].filter(Boolean).join(' ')].filter(Boolean).join(', ');
+    if (txt) lsSet(k, txt); return txt;
+  } catch (e) { return ''; }
+}
+function starsRO(avg) {
+  let h = ''; for (let i = 1; i <= 5; i++) h += `<i class="fa-${avg >= i - .25 ? 'solid fa-star' : avg >= i - .75 ? 'solid fa-star-half-stroke' : 'regular fa-star'}"></i>`;
+  return h;
+}
+function occupancy(n) {
+  if (!n) return ['var(--green)', 'Disponible', 'Personne sur place'];
+  if (n <= 3) return ['var(--green)', 'Disponible', 'Peu fréquenté'];
+  if (n <= 9) return ['var(--yellow)', 'Animé', plural(n, 'joueur') + ' sur place'];
+  return ['var(--red)', 'Bondé', plural(n, 'joueur') + ' sur place'];
+}
+function courtAbout(t) {
+  if (t.description) return t.description;
+  const bits = [`Terrain ${(t.type || 'extérieur').toLowerCase()}${t.sol ? ' en ' + t.sol.toLowerCase() : ''}`];
+  if (t.panneau && t.panneau !== 'Inconnu') bits.push(t.panneau.toLowerCase().replace(/^panneau /, 'panneau '));
+  if (t.arceau) bits.push(t.arceau.toLowerCase());
+  let txt = bits.join(', ') + '.';
+  if (t.etat) txt += ' État : ' + t.etat.toLowerCase() + '.';
+  if (t.parking) txt += ' ' + t.parking + '.';
+  return txt;
+}
+function fillCourtSheet(t) {
+  const box = $('#court-detail'); if (!box) return;
+  const r = courtRating(t); const my = (t.ratings || {})[S.uid] || 0;
+  const here = playersAt(t);
+  const photos = [...new Set([safeUrl(t.imageUrl), ...(t.photos || []).map(safeUrl)].filter(Boolean))];
+  const imgs = photos.length ? photos : [COURT_IMG];
+  const [oc, ol, os] = occupancy(here.length);
+  const saved = (S.me.savedCourts || []).includes(t.id);
+  box.innerHTML = `
+    <div class="pop-head"><span></span>${LOGO}<button class="pop-close" data-close aria-label="Fermer"><i class="fa-solid fa-xmark"></i></button></div>
+    <div class="pop-gallery">
+      <div class="pop-track" id="pop-track">${imgs.map(u => `<img src="${esc(u)}" alt="" data-act="zoom" data-url="${esc(u)}" onerror="this.src='${COURT_IMG}'">`).join('')}</div>
+      <span class="pop-badge"><i class="fa-solid fa-location-dot"></i>${esc(t.type === 'Intérieur' ? 'Gymnase' : t.type === 'Demi-terrain' ? 'Demi-terrain' : t.type === 'Couvert' ? 'Couvert' : 'Playground')}</span>
+      ${S.isGuest ? '' : `<button class="pop-addphoto" data-act="courtAddPhoto" data-id="${t.id}" aria-label="Ajouter une photo"><i class="fa-solid fa-camera"></i></button>`}
+      ${imgs.length > 1 ? `<span class="pop-count" id="pop-count">1 / ${imgs.length}</span>` : ''}
+    </div>
+    <div class="pop-title"><div><h2>${esc(t.name || 'Terrain')}</h2><div class="pop-addr"><i class="fa-solid fa-location-dot"></i><span id="pop-addr-txt">${esc(t.address || lsGet('cu_addr_' + t.id, '') || (courtDist(t) != null ? 'À ' + fmtDist(courtDist(t)) + ' de toi' : 'Adresse…'))}</span></div></div>
+      <button class="pop-iconbtn ${saved ? 'on' : ''}" data-act="courtSave" data-id="${t.id}" aria-label="Enregistrer"><i class="fa-${saved ? 'solid' : 'regular'} fa-bookmark"></i></button>
+      <button class="pop-iconbtn" data-act="courtShare" data-id="${t.id}" aria-label="Partager"><i class="fa-solid fa-share-nodes"></i></button></div>
+    <div class="pop-rating"><b>${r.n ? r.avg.toFixed(1).replace('.', ',') : '—'}</b><span class="stars-ro">${starsRO(r.avg)}</span><span>(${r.n ? plural(r.n, 'avis', 'avis') : 'aucun avis'})</span></div>
+    <div class="pop-tiles">
+      <div class="pop-tile"><span class="pt-dot" style="background:${oc}"></span><div><b>${ol}</b><small>${esc(os)}</small></div></div>
+      <div class="pop-tile" id="pop-weather"><span class="pt-ico">⛅</span><div><b>—</b><small>Météo</small></div></div>
+      <div class="pop-tile"><span class="pt-ico"><i class="fa-solid fa-table-cells-large"></i></span><div><b>${esc(t.sol || 'Terrain')}</b><small>${esc(t.type || 'Extérieur')}</small></div></div>
+    </div>
+    <div class="pop-about"><h3>À propos</h3><p>${esc(courtAbout(t))}</p></div>
+    ${here.length ? `<h3 style="margin:18px 0 8px">Sur le terrain</h3><div class="who-here">${here.map(p => `<button data-act="openProfile" data-id="${esc(p.id)}" style="text-align:center;font-size:12px;width:62px">${avatar(p.name, p.avatarUrl, p.id, 'av-50')}${esc((p.name || '').split(' ')[0])}</button>`).join('')}</div>` : ''}
+    <h3 style="margin:18px 0 8px">${my ? 'Ta note' : 'Note ce terrain'}</h3>
+    <div class="stars">${[1, 2, 3, 4, 5].map(n => `<button class="${n <= my ? 'on' : ''}" data-act="rateCourt" data-id="${t.id}" data-n="${n}" aria-label="${n} étoile${n > 1 ? 's' : ''}"><i class="fa-solid fa-star"></i></button>`).join('')}</div>
+    <div class="pop-more">
+      <button class="btn btn-ghost btn-sm" data-act="courtCheckin" data-id="${t.id}"><i class="fa-solid fa-location-dot"></i> J'y suis</button>
+      <button class="btn btn-ghost btn-sm" data-act="courtMatch" data-id="${t.id}"><i class="fa-solid fa-basketball"></i> Match ici</button>
+      <button class="btn btn-ghost btn-sm" data-act="courtPost" data-id="${t.id}"><i class="fa-solid fa-pen"></i> Publier</button>
+      <button class="btn btn-ghost btn-sm" data-act="courtReport" data-id="${t.id}"><i class="fa-solid fa-flag"></i> Signaler</button>
+      ${S.isAdmin ? `<button class="btn btn-ghost btn-sm" data-act="adminEditCourt" data-id="${t.id}" data-col="terrains"><i class="fa-solid fa-pen-to-square"></i> Modifier</button><button class="btn btn-danger btn-sm" data-act="adminDeleteCourt" data-id="${t.id}"><i class="fa-solid fa-trash"></i></button>` : ''}
+    </div>
+    <h3 style="margin:18px 0 0">Équipement</h3>
+    <div class="specs"><div class="spec"><small>Panneau</small><b>${esc(t.panneau || '—')}</b></div><div class="spec"><small>Arceau</small><b>${esc(t.arceau || '—')}</b></div><div class="spec"><small>État</small><b>${esc(t.etat || '—')}</b></div><div class="spec"><small>Parking</small><b>${esc(t.parking || '—')}</b></div></div>
+    <p class="muted-sm" style="margin-top:14px;font-weight:500">${t.addedByName ? 'Proposé par ' + esc(t.addedByName) : ''}${toDate(t.createdAt) ? ', ' + relTime(t.createdAt) : ''}</p>`;
+  const tr = $('#pop-track'), cnt = $('#pop-count');
+  if (tr && cnt) tr.addEventListener('scroll', debounce(() => { cnt.textContent = (Math.round(tr.scrollLeft / tr.clientWidth) + 1) + ' / ' + imgs.length; }, 40));
+}
+A.courtSave = async el => {
+  if (!requireAccount('enregistrer un terrain')) return;
+  const id = el.dataset.id; const set = new Set(S.me.savedCourts || []); const was = set.has(id);
+  was ? set.delete(id) : set.add(id); S.me.savedCourts = [...set];
+  el.classList.toggle('on', !was); el.querySelector('i').className = `fa-${!was ? 'solid' : 'regular'} fa-bookmark`;
+  try { await db.collection('players').doc(S.uid).set({ savedCourts: was ? FV.arrayRemove(id) : FV.arrayUnion(id) }, { merge: true }); toast(was ? 'Terrain retiré de tes favoris' : 'Terrain ajouté à tes favoris', '🔖'); }
+  catch (e) { toastErr('Action impossible', e); }
+};
+A.courtAddPhoto = async el => {
+  if (!requireAccount('ajouter une photo')) return;
+  const [f] = await pickFile('image/*'); if (!f) return;
+  toast('Envoi de la photo…', '⏳');
+  try {
+    const m = await uploadMedia(f, 'courts');
+    const t = courtById(el.dataset.id);
+    await db.collection('terrains').doc(t.id).update(safeUrl(t.imageUrl) ? { photos: FV.arrayUnion(m.url) } : { imageUrl: m.url });
+    toast('Photo ajoutée, merci !', '📸'); addXP(3);
+  } catch (e) { toastErr('Photo non ajoutée', e); }
+};
+const courtById = id => S.courts.find(c => c.id === id) || {};
+A.courtGo = el => { const t = courtById(el.dataset.id); window.open(`https://www.google.com/maps/dir/?api=1&destination=${t.lat},${t.lng}`, '_blank', 'noopener'); };
+A.courtChat = el => { const t = courtById(el.dataset.id); openCourtChat(t.id, t.name); };
+A.courtMatch = el => { const t = courtById(el.dataset.id); courtSheet && courtSheet.close(); setTimeout(() => openCreateMatch({ loc: t.name, courtId: t.id }), 150); };
+A.courtPost = el => { const t = courtById(el.dataset.id); courtSheet && courtSheet.close(); openComposer({ type: 'court', text: `📍 ${t.name} `, courtId: t.id, courtName: t.name }); };
+A.courtReport = el => { const t = courtById(el.dataset.id); report('court', t.id, t.name); };
+A.courtShare = async el => {
+  const t = courtById(el.dataset.id);
+  const url = `https://www.google.com/maps/search/?api=1&query=${t.lat},${t.lng}`;
+  try { if (navigator.share) await navigator.share({ title: t.name, text: `On joue à ${t.name} ? 🏀`, url }); else { await navigator.clipboard.writeText(url); toast('Lien copié', '📋'); } } catch (e) {}
+};
+A.courtCheckin = async el => {
+  if (!requireAccount('faire un check-in')) return;
+  const t = courtById(el.dataset.id);
+  try {
+    await db.collection('checkins').add({ userId: S.uid, userName: S.name, avatarUrl: S.avatar || '', courtId: t.id, courtName: t.name, checkedInAt: TS(), expiresAt: new Date(Date.now() + 4 * 3600e3) });
+    const upd = { lastCourt: t.name, lastCourtId: t.id };
+    if (!S.coords) { upd.lat = t.lat; upd.lng = t.lng; }
+    publishPresence(upd);
+    const me = S.playersById[S.uid]; if (me) Object.assign(me, upd, { online: true });
+    toast('Check-in sur ' + t.name, '📍'); addXP(5, 'Check-in');
+    const key = 'cu_arrival_' + t.id + '_' + new Date().toDateString();
+    if (!lsGet(key, false)) { S.coords = S.coords || { lat: t.lat, lng: t.lng }; checkArrival(); }
+  } catch (e) { toastErr('Check-in impossible', e); }
+};
+A.rateCourt = async el => {
+  if (!requireAccount('noter un terrain')) return;
+  const n = +el.dataset.n, id = el.dataset.id;
+  $$('.stars button', el.parentElement).forEach((b, i) => b.classList.toggle('on', i < n));
+  try {
+    const first = !((courtById(id).ratings || {})[S.uid]);
+    await db.collection('terrains').doc(id).update({ ['ratings.' + S.uid]: n });
+    toast(`Merci ! ${n} étoile${n > 1 ? 's' : ''}`, '⭐'); if (first) addXP(2);
+  } catch (e) { toastErr('Note non enregistrée', e); }
+};
+
+A.nearbyCourts = () => {
+  const list = S.courts.map(t => ({ t, d: S.coords ? distM(S.coords.lat, S.coords.lng, t.lat, t.lng) : null }))
+    .sort((a, b) => (a.d ?? 1e12) - (b.d ?? 1e12)).slice(0, 30);
+  const sh = sheet({
+    title: S.coords ? 'Terrains près de toi' : 'Terrains', full: true,
+    body: list.length ? `<div style="margin:0 -18px">${list.map(({ t, d }) => {
+      const r = courtRating(t), here = playersAt(t).length; const img = safeUrl(t.imageUrl);
+      return `<div class="row" data-court="${t.id}"><span class="av" style="border-radius:14px;background:var(--surface-2);font-size:22px">${img ? `<img src="${esc(img)}" alt="" onerror="this.remove()">` : '🏀'}</span>
+        <div class="row-main"><b>${esc(t.name || 'Terrain')}</b><small>${esc(t.type || 'Extérieur')}${r.n ? ', ★ ' + r.avg.toFixed(1) : ''}${here ? ', ' + plural(here, 'joueur') + ' sur place' : ''}</small></div>
+        <div class="row-side">${d != null ? fmtDist(d) : ''}</div></div>`;
+    }).join('')}</div>` : `<div class="empty"><div class="empty-ico">🗺️</div><b>Aucun terrain</b>Ajoute le premier depuis la carte.</div>`
+  });
+  sh.body.addEventListener('click', e => {
+    const r = e.target.closest('[data-court]'); if (!r) return;
+    const t = courtById(r.dataset.court); sh.close();
+    go('map'); setTimeout(() => { map.flyTo([t.lat, t.lng], 16, { duration: .8 }); openCourt(t.id); }, 300);
+  });
+};
+
+/* ───────── Ajout d'un terrain ───────── */
+A.toggleAddMode = el => {
+  if (!addMode && !requireAccount('ajouter un terrain')) return;
+  addMode = !addMode;
+  if (addMode && !$('#map-card').classList.contains('full')) { A.toggleMapFull(); fullByAdd = true; }
+  else if (!addMode && fullByAdd) { fullByAdd = false; if (mapFullClose) { const f = mapFullClose; dropLayer(f); f(); } }
+  const b = $('#map-add');
+  b.classList.toggle('on', addMode);
+  b.querySelector('span').textContent = addMode ? 'Annuler' : 'Ajouter un terrain';
+  $('#map-hint').classList.toggle('hidden', !addMode);
+  $('#map-card').classList.toggle('adding', addMode);
+  if (!addMode && newMarker) { map.removeLayer(newMarker); newMarker = null; }
+};
+function onMapClick(e) {
+  if (!addMode) return;
+  if (newMarker) map.removeLayer(newMarker);
+  newMarker = L.marker(e.latlng, { icon: L.divIcon({ className: '', html: `<div class="new-pin">${PIN_SVG}</div>`, iconSize: [40, 50], iconAnchor: [20, 49] }) }).addTo(map);
+  openCourtWizard(e.latlng);
+}
+function choiceGrid(key, cur, cols = 3) {
+  return `<div class="choice-grid ${cols === 2 ? 'c2' : ''}" data-key="${key}">${COURT_OPTS[key].map(v => `<button class="choice ${v === cur ? 'on' : ''}" data-v="${esc(v)}">${OPT_ICO[v] ? `<span>${OPT_ICO[v]}</span>` : ''}${esc(v)}</button>`).join('')}</div>`;
+}
+function openCourtWizard(latlng) {
+  const val = { type: 'Extérieur', panneau: 'Standard rectangulaire', arceau: 'Arceau standard', sol: 'Bitume', etat: 'Bon état', parking: 'Pas de parking' };
+  let step = 1, photo = null;
+  const sh = sheet({
+    title: 'Nouveau terrain',
+    body: `<div class="steps"><i class="on"></i><i></i><i></i></div>
+      <div data-step="1">
+        <label class="field"><span>Nom du terrain</span><input id="cw-name" maxlength="60" placeholder="City stade des Arceaux"></label>
+        <div class="step-label">Photo (facultatif)</div>
+        <div class="img-drop" id="cw-photo"><i class="fa-solid fa-camera"></i> Ajouter une photo</div>
+        <div class="step-label">Type</div>${choiceGrid('type', val.type, 2)}
+      </div>
+      <div data-step="2" class="hidden">
+        <div class="step-label">Panneau</div>${choiceGrid('panneau', val.panneau)}
+        <div class="step-label">Arceau</div>${choiceGrid('arceau', val.arceau)}
+      </div>
+      <div data-step="3" class="hidden">
+        <div class="step-label">Sol</div>${choiceGrid('sol', val.sol)}
+        <div class="step-label">État</div>${choiceGrid('etat', val.etat)}
+        <div class="step-label">Parking</div>${choiceGrid('parking', val.parking, 2)}
+        <label class="field"><span>À propos (facultatif)</span><textarea id="cw-desc" maxlength="300" placeholder="Ambiance, horaires d'éclairage, niveau habituel…"></textarea></label>
+      </div>`,
+    foot: `<button class="btn btn-ghost" id="cw-prev" style="flex:0 0 auto" disabled><i class="fa-solid fa-arrow-left"></i></button><button class="btn btn-ball" id="cw-next">Suivant</button>`,
+    onClose: () => { if (newMarker && !sh._done) { map.removeLayer(newMarker); newMarker = null; } }
+  });
+  const q = s => $(s, sh.el);
+  const render = () => {
+    $$('[data-step]', sh.el).forEach(d => d.classList.toggle('hidden', +d.dataset.step !== step));
+    $$('.steps i', sh.el).forEach((s, i) => s.classList.toggle('on', i < step));
+    q('#cw-prev').disabled = step === 1;
+    q('#cw-next').innerHTML = step === 3 ? '<i class="fa-solid fa-paper-plane"></i> Envoyer pour validation' : 'Suivant';
+    sh.body.scrollTop = 0;
+  };
+  sh.el.addEventListener('click', async e => {
+    const c = e.target.closest('.choice');
+    if (c) { const g = c.parentElement; val[g.dataset.key] = c.dataset.v; $$('.choice', g).forEach(x => x.classList.toggle('on', x === c)); }
+    if (e.target.closest('#cw-photo')) {
+      const [f] = await pickFile('image/*'); if (!f) return;
+      photo = f; const u = URL.createObjectURL(f);
+      Object.assign(q('#cw-photo').style, { backgroundImage: `url(${u})` }); q('#cw-photo').classList.add('has');
+    }
+  });
+  q('#cw-prev').addEventListener('click', () => { if (step > 1) { step--; render(); } });
+  q('#cw-next').addEventListener('click', async () => {
+    const name = q('#cw-name').value.trim();
+    if (step === 1 && name.length < 3) { q('#cw-name').focus(); return toast('Donne un nom au terrain (3 caractères min.)', '✍️'); }
+    if (step === 1 && isOffensive(name)) return toast('Le nom contient un mot interdit', '🤖', 'err');
+    if (step === 3 && isOffensive(q('#cw-desc').value)) return toast('La description contient un mot interdit', '🤖', 'err');
+    if (step < 3) { step++; return render(); }
+    const btn = q('#cw-next'); btnBusy(btn, true, 'Envoi…');
+    try {
+      let imageUrl = '';
+      if (photo) imageUrl = (await uploadMedia(photo, 'courts')).url;
+      await db.collection('terrains_pending').add({
+        name, lat: latlng.lat, lng: latlng.lng, ...val, imageUrl, ratings: {}, description: (q('#cw-desc').value || '').trim(),
+        addedBy: S.uid, addedByName: S.name, addedByAvatar: S.avatar || '', status: 'pending', createdAt: TS()
+      });
+      db.collection('userStats').doc(S.uid).set({ courtCount: FV.increment(1) }, { merge: true }).catch(() => {});
+      S.stats.courtCount = (S.stats.courtCount || 0) + 1;
+      notifyAdmins({ type: 'admin_court', title: 'Terrain à valider', body: `${S.name} a proposé « ${name} »` });
+      sh._done = true; sh.close();
+      if (newMarker) { map.removeLayer(newMarker); newMarker = null; }
+      if (addMode) A.toggleAddMode();
+      toast('Terrain envoyé ! Un admin va le valider.', '🏀'); addXP(15, 'Terrain proposé');
+    } catch (e) { btnBusy(btn, false); toastErr("L'envoi a échoué", e); }
+  });
+  setTimeout(() => q('#cw-name').focus(), 350);
+}
+
+/* Notifie tous les administrateurs (collection admins + emails configurés) */
+async function notifyAdmins(data) {
+  try {
+    const ids = new Set();
+    const a = await db.collection('admins').get().catch(() => null);
+    if (a) a.forEach(d => ids.add(d.id));
+    for (const email of CU_CONFIG.adminEmails) {
+      const s = await db.collection('players').where('email', '==', email).limit(3).get().catch(() => null);
+      if (s) s.forEach(d => ids.add(d.id));
+    }
+    ids.delete(S.uid);
+    const batch = db.batch();
+    ids.forEach(id => batch.set(db.collection('notifications').doc(), { toId: id, fromId: S.uid, fromName: S.name, fromAvatar: S.avatar || '', read: false, seen: false, createdAt: TS(), ...data }));
+    if (ids.size) await batch.commit();
+  } catch (e) { console.warn('notifyAdmins', e); }
+}
+
+VIEW_HOOKS.map = () => { initMap(); startGeo(); renderTerrainsPage(); };
+ON_INPUT['map-search'] = debounce(() => renderTerrainsPage(), 150);
+document.addEventListener('DOMContentLoaded', () => {
+  const inp = $('#map-search');
+  inp.addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); inp.blur(); searchPlace(inp.value); } });
+});

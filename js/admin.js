@@ -1,0 +1,418 @@
+/* ════════════════════════════════════════════════════════
+   CourtUp — administration
+   ════════════════════════════════════════════════════════ */
+let adminTab = 'dash', adminPending = [], adminReports = [];
+
+function listenAdmin() {
+  if (!S.isAdmin) return;
+  renderTopbar();
+  S.unsubs.push(db.collection('terrains_pending').where('status', '==', 'pending').onSnapshot(snap => {
+    adminPending = snap.docs.map(d => ({ id: d.id, ...d.data() })).sort((a, b) => (toDate(b.createdAt) || 0) - (toDate(a.createdAt) || 0));
+    updateAdminCounts();
+    if (S.view === 'admin' && (adminTab === 'pending' || adminTab === 'dash')) renderAdmin();
+  }, err => console.warn('admin pending', err)));
+  S.unsubs.push(db.collection('reports').limit(200).onSnapshot(snap => {
+    adminReports = snap.docs.map(d => ({ id: d.id, ...d.data() })).filter(r => r.status !== 'resolved')
+      .sort((a, b) => (toDate(b.createdAt) || 0) - (toDate(a.createdAt) || 0));
+    updateAdminCounts();
+    if (S.view === 'admin' && adminTab === 'reports') renderAdmin();
+  }, err => console.warn('admin reports', err)));
+}
+function updateAdminCounts() {
+  const n = adminPending.length + adminReports.length;
+  setDot('admin-count', n);
+  $('#admin-pending-n') && ($('#admin-pending-n').textContent = adminPending.length || '');
+  $('#admin-reports-n').textContent = adminReports.length || '';
+}
+A.adminTab = el => {
+  if (!el) return;
+  adminTab = el.dataset.tab;
+  $$('#admin-tabs .chip').forEach(c => c.classList.toggle('active', c === el));
+  el.scrollIntoView({ inline: 'center', block: 'nearest', behavior: 'smooth' });
+  renderAdmin();
+};
+function renderAdmin() {
+  if (!S.isAdmin) return;
+  const body = $('#admin-body');
+  body.innerHTML = '<div class="skeleton"></div><div class="skeleton"></div>';
+  ({ dash: adminDash, pending: adminPendingView, courts: adminCourts, players: adminPlayers, reports: adminReportsView, posts: adminPosts, matches: adminMatches, logs: adminLogs }[adminTab] || adminDash)(body);
+}
+VIEW_HOOKS.admin = renderAdmin;
+const failBox = e => `<div class="empty"><div class="empty-ico">🔒</div><b>Lecture refusée</b>${esc(e.message)}<br><small>Vérifie les règles Firestore (fichier firestore.rules fourni).</small></div>`;
+
+/* ───────── Vue d'ensemble ───────── */
+async function adminDash(body) {
+  try {
+    const [players, courts, matchesSnap, feed] = await Promise.all([
+      db.collection('players').get(), db.collection('terrains').get(),
+      db.collection('matches').get(), db.collection('feed').orderBy('createdAt', 'desc').limit(300).get()
+    ]);
+    const ps = players.docs.map(d => d.data());
+    const online = ps.filter(isOnline).length, banned = ps.filter(p => p.banned).length;
+    const week = Date.now() - 7 * 864e5;
+    const posts7 = feed.docs.filter(d => (toDate(d.data().createdAt) || 0) > week).length;
+    const activeMatches = matchesSnap.docs.filter(d => !matchExpired(d.data())).length;
+    // inscriptions des 7 derniers jours
+    const days = [...Array(7)].map((_, i) => { const d = new Date(); d.setHours(0, 0, 0, 0); d.setDate(d.getDate() - 6 + i); return d; });
+    const counts = days.map(d => ps.filter(p => { const c = toDate(p.createdAt); return c && c >= d && c < new Date(d.getTime() + 864e5); }).length);
+    const max = Math.max(1, ...counts);
+    body.innerHTML = `<div class="kpis">
+        <div class="kpi" data-act="adminGoTab" data-tab="players"><b>${players.size}</b><span>Joueurs inscrits</span></div>
+        <div class="kpi good"><b>${online}</b><span>En ligne maintenant</span></div>
+        <div class="kpi ${adminPending.length ? 'warn' : ''}" data-act="adminGoTab" data-tab="pending"><b>${adminPending.length}</b><span>Terrains à valider</span></div>
+        <div class="kpi ${adminReports.length ? 'bad' : ''}" data-act="adminGoTab" data-tab="reports"><b>${adminReports.length}</b><span>Signalements ouverts</span></div>
+        <div class="kpi" data-act="adminGoTab" data-tab="courts"><b>${courts.size}</b><span>Terrains en ligne</span></div>
+        <div class="kpi" data-act="adminGoTab" data-tab="matches"><b>${activeMatches}</b><span>Matchs à venir</span></div>
+        <div class="kpi" data-act="adminGoTab" data-tab="posts"><b>${posts7}</b><span>Publications (7 jours)</span></div>
+        <div class="kpi ${banned ? 'bad' : ''}"><b>${banned}</b><span>Comptes suspendus</span></div>
+      </div>
+      <div class="adm-section">Inscriptions des 7 derniers jours</div>
+      <div class="bars">${days.map((d, i) => `<div class="bar-row"><span>${d.toLocaleDateString('fr-FR', { weekday: 'short' })}</span><div><i style="width:${counts[i] / max * 100}%"></i></div><b>${counts[i]}</b></div>`).join('')}</div>
+      <div class="adm-section">Actions rapides</div>
+      <div class="adm-quick">
+        <button class="btn btn-ball" data-act="adminBroadcast"><i class="fa-solid fa-bullhorn"></i> Annonce</button>
+        <button class="btn btn-ghost" data-act="adminAddAdmin"><i class="fa-solid fa-user-shield"></i> Ajouter un admin</button>
+      </div>
+      <p style="color:var(--faint);font-size:12.5px;padding:16px">Connecté en administrateur : ${esc(S.email)}</p>`;
+  } catch (e) { body.innerHTML = failBox(e); }
+}
+A.adminGoTab = el => A.adminTab($(`#admin-tabs [data-tab="${el.dataset.tab}"]`));
+
+A.adminBroadcast = async () => {
+  const sh = sheet({
+    title: 'Annonce à tous les joueurs',
+    body: `<p style="color:var(--muted);margin-bottom:12px">Chaque joueur reçoit une notification.</p><label class="field"><span>Message</span><textarea id="bc-text" maxlength="300" placeholder="Tournoi 3v3 samedi au City Stade, inscriptions ouvertes !"></textarea></label>`,
+    foot: `<button class="btn btn-ball" id="bc-send"><i class="fa-solid fa-bullhorn"></i> Envoyer l'annonce</button>`
+  });
+  $('#bc-send', sh.el).addEventListener('click', async e => {
+    const text = $('#bc-text', sh.el).value.trim(); if (!text) return toast('Écris un message', '✍️');
+    btnBusy(e.currentTarget, true, 'Envoi…');
+    try {
+      const snap = await db.collection('players').get();
+      const ids = snap.docs.map(d => d.id).filter(id => id !== S.uid);
+      for (let i = 0; i < ids.length; i += 400) {
+        const b = db.batch();
+        ids.slice(i, i + 400).forEach(id => b.set(db.collection('notifications').doc(), { toId: id, fromId: 'system', fromName: 'CourtUp', fromAvatar: '', type: 'broadcast', title: 'Annonce', body: text, read: false, seen: false, createdAt: TS() }));
+        await b.commit();
+      }
+      logAction('Annonce envoyée à ' + ids.length + ' joueurs', '📢');
+      sh.close(); toast(`Annonce envoyée à ${ids.length} joueurs`, '📢');
+    } catch (err) { btnBusy(e.currentTarget, false); toastErr('Envoi impossible', err); }
+  });
+};
+A.adminAddAdmin = async () => {
+  const email = await promptBox('Ajouter un administrateur', { text: "Email du compte CourtUp à promouvoir.", type: 'email', placeholder: 'joueur@exemple.fr', okText: 'Promouvoir', required: true });
+  if (!email) return;
+  try {
+    const s = await db.collection('players').where('email', '==', email.trim()).limit(1).get();
+    if (s.empty) return toast('Aucun joueur avec cet email', '⚠️', 'err');
+    const d = s.docs[0];
+    await db.collection('admins').doc(d.id).set({ email: email.trim(), addedBy: S.uid, addedAt: TS() });
+    logAction('Admin ajouté : ' + (d.data().name || email), '🛡️');
+    toast((d.data().name || email) + ' est maintenant admin', '🛡️');
+  } catch (e) { toastErr('Promotion impossible', e); }
+};
+
+/* ───────── Terrains à valider ───────── */
+function courtCardHTML(t, pending) {
+  const img = safeUrl(t.imageUrl);
+  return `<div class="adm-card">
+    ${img ? `<div class="adm-img"><img src="${esc(img)}" alt="" data-act="zoom" data-url="${esc(img)}"></div>` : ''}
+    <div class="row">${avatar(t.addedByName, t.addedByAvatar, t.addedBy)}<div class="row-main"><b>${esc(t.name || 'Sans nom')}</b><small>Par ${esc(t.addedByName || '?')}, ${relTime(t.createdAt)}</small></div></div>
+    <div class="court-tags" style="margin:10px 0 0">${[t.type, t.sol, t.etat, t.panneau, t.arceau, t.parking].filter(Boolean).map(v => `<span class="tag">${esc(v)}</span>`).join('')}</div>
+    <div class="adm-actions">
+      ${pending ? `<button class="btn btn-green btn-sm" data-act="adminApprove" data-id="${t.id}"><i class="fa-solid fa-check"></i> Valider</button>
+        <button class="btn btn-danger btn-sm" data-act="adminReject" data-id="${t.id}"><i class="fa-solid fa-xmark"></i> Refuser</button>` : ''}
+      <button class="btn btn-ghost btn-sm" data-act="adminEditCourt" data-id="${t.id}" data-col="${pending ? 'terrains_pending' : 'terrains'}"><i class="fa-solid fa-pen"></i> Modifier</button>
+      <button class="btn btn-ghost btn-sm" data-act="adminLocate" data-lat="${t.lat}" data-lng="${t.lng}" data-id="${pending ? '' : t.id}"><i class="fa-solid fa-map-location-dot"></i> Carte</button>
+      ${pending ? '' : `<button class="btn btn-danger btn-sm" data-act="adminDeleteCourt" data-id="${t.id}"><i class="fa-solid fa-trash"></i></button>`}
+    </div></div>`;
+}
+function adminPendingView(body) {
+  body.innerHTML = adminPending.length ? `<p style="color:var(--muted);padding:0 16px 12px">${plural(adminPending.length, 'terrain proposé', 'terrains proposés')} par les joueurs.</p>` + adminPending.map(t => courtCardHTML(t, true)).join('')
+    : `<div class="empty"><div class="empty-ico">✅</div><b>Tout est validé</b>Les nouveaux terrains proposés apparaîtront ici.</div>`;
+}
+A.adminLocate = el => {
+  go('map');
+  setTimeout(() => {
+    map.flyTo([+el.dataset.lat, +el.dataset.lng], 17, { duration: .8 });
+    if (el.dataset.id) openCourt(el.dataset.id);
+    else L.popup().setLatLng([+el.dataset.lat, +el.dataset.lng]).setContent('<b>Terrain en attente</b>').openOn(map);
+  }, 350);
+};
+A.adminApprove = async el => {
+  const t = adminPending.find(x => x.id === el.dataset.id); if (!t) return;
+  btnBusy(el, true);
+  try {
+    const { id, status, ...data } = t;
+    const ref = await db.collection('terrains').add({ ...data, ratings: data.ratings || {}, status: 'approved', approvedBy: S.uid, approvedAt: TS(), createdAt: data.createdAt || TS() });
+    await db.collection('terrains_pending').doc(t.id).update({ status: 'approved', approvedId: ref.id, reviewedBy: S.uid, reviewedAt: TS() });
+    notify(t.addedBy, { type: 'match', title: 'Terrain validé', body: `« ${t.name} » est maintenant sur la carte. Merci !`, courtId: ref.id });
+    logAction('Terrain validé : ' + t.name, '✅');
+    toast('Terrain validé et publié', '✅');
+  } catch (e) { btnBusy(el, false); toastErr('Validation impossible', e); }
+};
+A.adminReject = async el => {
+  const t = adminPending.find(x => x.id === el.dataset.id); if (!t) return;
+  const reason = await promptBox('Refuser « ' + (t.name || '') + ' » ?', { text: 'Le joueur sera prévenu. Motif (facultatif) :', placeholder: 'Doublon, emplacement incorrect…', okText: 'Refuser' });
+  if (reason === null && !(await confirmBox('Refuser sans motif ?', '', 'Refuser'))) return;
+  try {
+    await db.collection('terrains_pending').doc(t.id).update({ status: 'rejected', rejectReason: reason || '', reviewedBy: S.uid, reviewedAt: TS() });
+    notify(t.addedBy, { type: 'warning', title: 'Terrain refusé', body: `« ${t.name} » n'a pas été retenu${reason ? ' : ' + reason : ''}.` });
+    logAction('Terrain refusé : ' + t.name, '❌');
+    toast('Terrain refusé', '🗑️');
+  } catch (e) { toastErr('Refus impossible', e); }
+};
+
+/* ───────── Terrains en ligne ───────── */
+function adminCourts(body) {
+  body.innerHTML = `<label class="search-field"><i class="fa-solid fa-magnifying-glass"></i><input id="adm-court-q" placeholder="Rechercher un terrain"></label><div id="adm-courts"></div>`;
+  const draw = () => {
+    const q = ($('#adm-court-q').value || '').toLowerCase();
+    const list = S.courts.filter(t => !q || (t.name || '').toLowerCase().includes(q) || (t.addedByName || '').toLowerCase().includes(q));
+    $('#adm-courts').innerHTML = list.length ? list.slice(0, 80).map(t => courtCardHTML(t, false)).join('') : `<div class="empty">Aucun terrain</div>`;
+  };
+  $('#adm-court-q').addEventListener('input', debounce(draw, 150)); draw();
+}
+A.adminDeleteCourt = async el => {
+  const t = S.courts.find(c => c.id === el.dataset.id) || {};
+  if (!await confirmBox('Supprimer « ' + (t.name || 'ce terrain') + ' » ?', 'Il disparaît de la carte pour tout le monde.', 'Supprimer')) return;
+  try {
+    await db.collection('terrains').doc(el.dataset.id).delete();
+    if (courtSheet) courtSheet.close();
+    logAction('Terrain supprimé : ' + (t.name || el.dataset.id), '🗑️');
+    toast('Terrain supprimé', '🗑️');
+    if (S.view === 'admin') renderAdmin();
+  } catch (e) { toastErr('Suppression impossible', e); }
+};
+A.adminEditCourt = async el => {
+  const col = el.dataset.col || 'terrains';
+  const snap = await db.collection(col).doc(el.dataset.id).get().catch(() => null);
+  if (!snap || !snap.exists) return toast('Terrain introuvable', '⚠️');
+  const t = { id: snap.id, ...snap.data() };
+  let newImage = null;
+  const sel = (k, label) => `<label class="field"><span>${label}</span><select id="ec-${k}">${COURT_OPTS[k].map(v => `<option ${t[k] === v ? 'selected' : ''}>${esc(v)}</option>`).join('')}</select></label>`;
+  const sh = sheet({
+    title: 'Modifier le terrain',
+    body: `<div class="img-drop ${safeUrl(t.imageUrl) ? 'has' : ''}" id="ec-img" style="${safeUrl(t.imageUrl) ? `background-image:url('${esc(safeUrl(t.imageUrl))}')` : ''}"><i class="fa-solid fa-camera"></i> Changer la photo</div>
+      <label class="field"><span>Ou URL d'image</span><input id="ec-url" type="url" placeholder="https://…" value="${/^https?:/.test(t.imageUrl || '') ? esc(t.imageUrl) : ''}"></label>
+      <label class="field"><span>Nom</span><input id="ec-name" maxlength="60" value="${esc(t.name || '')}"></label>
+      <div class="field-row">${sel('type', 'Type')}${sel('etat', 'État')}</div>
+      <div class="field-row">${sel('sol', 'Sol')}${sel('parking', 'Parking')}</div>
+      <div class="field-row">${sel('panneau', 'Panneau')}${sel('arceau', 'Arceau')}</div>
+      ${col === 'terrains' ? `<button class="btn btn-ghost btn-sm" id="ec-reset-rating"><i class="fa-solid fa-star-half-stroke"></i> Remettre les notes à zéro</button>` : ''}`,
+    foot: `<button class="btn btn-ball" id="ec-save">Enregistrer</button>`
+  });
+  const q = s => $(s, sh.el);
+  q('#ec-img').addEventListener('click', async () => {
+    const [f] = await pickFile('image/*'); if (!f) return;
+    newImage = f; q('#ec-img').style.backgroundImage = `url(${URL.createObjectURL(f)})`; q('#ec-img').classList.add('has'); q('#ec-url').value = '';
+  });
+  q('#ec-url').addEventListener('change', () => { const u = safeUrl(q('#ec-url').value); if (u) { newImage = null; q('#ec-img').style.backgroundImage = `url('${u}')`; q('#ec-img').classList.add('has'); } });
+  let resetRatings = false;
+  if (q('#ec-reset-rating')) q('#ec-reset-rating').addEventListener('click', e => { resetRatings = !resetRatings; e.currentTarget.classList.toggle('btn-danger', resetRatings); toast(resetRatings ? 'Les notes seront effacées' : 'Notes conservées', 'ℹ️'); });
+  q('#ec-save').addEventListener('click', async e => {
+    const name = q('#ec-name').value.trim(); if (name.length < 2) return toast('Nom trop court', '✍️');
+    btnBusy(e.currentTarget, true, 'Enregistrement…');
+    try {
+      const upd = { name }; ['type', 'etat', 'sol', 'parking', 'panneau', 'arceau'].forEach(k => upd[k] = q('#ec-' + k).value);
+      if (newImage) upd.imageUrl = (await uploadMedia(newImage, 'courts')).url;
+      else if (q('#ec-url').value.trim()) { const u = safeUrl(q('#ec-url').value); if (!u) throw new Error("L'URL de l'image n'est pas valide"); upd.imageUrl = u; }
+      if (resetRatings) upd.ratings = {};
+      await db.collection(col).doc(t.id).update(upd);
+      logAction('Terrain modifié : ' + name, '✏️');
+      sh.close(); toast('Terrain mis à jour', '✅');
+      if (S.view === 'admin') renderAdmin();
+    } catch (err) { btnBusy(e.currentTarget, false); toastErr(err.message || 'Enregistrement impossible', err); }
+  });
+};
+
+/* ───────── Joueurs ───────── */
+async function adminPlayers(body) {
+  try {
+    const snap = await db.collection('players').get();
+    const admins = await db.collection('admins').get().catch(() => null);
+    const adminIds = new Set(admins ? admins.docs.map(d => d.id) : []);
+    const all = snap.docs.map(d => ({ id: d.id, ...d.data() })).map(p => ({ ...p, _admin: adminIds.has(p.id) || isAdminEmail(p.email) }))
+      .sort((a, b) => (toDate(b.lastSeen) || 0) - (toDate(a.lastSeen) || 0));
+    body.innerHTML = `<label class="search-field"><i class="fa-solid fa-magnifying-glass"></i><input id="adm-p-q" placeholder="Nom, email ou ville"></label>
+      <div class="chips chips-inline"><button class="chip active" data-pf="all">Tous (${all.length})</button><button class="chip" data-pf="online">En ligne</button><button class="chip" data-pf="banned">Suspendus</button><button class="chip" data-pf="warned">Avertis</button><button class="chip" data-pf="admin">Admins</button></div>
+      <div id="adm-players"></div>`;
+    let f = 'all';
+    const draw = () => {
+      const q = ($('#adm-p-q').value || '').toLowerCase();
+      let list = all.filter(p => !q || [p.name, p.email, p.city].some(v => (v || '').toLowerCase().includes(q)));
+      if (f === 'online') list = list.filter(isOnline);
+      if (f === 'banned') list = list.filter(p => p.banned);
+      if (f === 'warned') list = list.filter(p => p.warnings > 0);
+      if (f === 'admin') list = list.filter(p => p._admin);
+      $('#adm-players').innerHTML = list.length ? list.slice(0, 120).map(p => `<div class="adm-card ${p.banned ? 'banned-row' : ''}"><div class="row" data-act="adminPlayer" data-id="${esc(p.id)}" style="cursor:pointer">
+        <span class="av-wrap">${avatar(p.name, p.avatarUrl, p.id)}${isOnline(p) ? '<i class="online-dot"></i>' : ''}</span>
+        <div class="row-main"><b>${esc(p.name || 'Sans pseudo')} ${p._admin ? '<span class="badge-ia" style="background:rgba(255,77,94,.15);color:var(--red)">Admin</span>' : ''}</b><small>${esc(p.email || 'sans email')}</small>
+        <small>${p.xp || 0} XP${p.warnings ? `, ${plural(p.warnings, 'avertissement')}` : ''}${p.banned ? ', suspendu' : ''}${toDate(p.lastSeen) ? ', vu ' + relTime(p.lastSeen) : ''}</small></div><i class="fa-solid fa-chevron-right" style="color:var(--faint)"></i></div></div>`).join('')
+        : `<div class="empty">Aucun joueur</div>`;
+    };
+    $('#adm-p-q').addEventListener('input', debounce(draw, 150));
+    body.querySelector('.chips').addEventListener('click', e => { const c = e.target.closest('[data-pf]'); if (!c) return; f = c.dataset.pf; $$('[data-pf]', body).forEach(x => x.classList.toggle('active', x === c)); draw(); });
+    draw();
+  } catch (e) { body.innerHTML = failBox(e); }
+}
+A.adminPlayer = el => adminPlayerActions(el.dataset.id);
+async function adminPlayerActions(pid) {
+  const d = await db.collection('players').doc(pid).get().catch(() => null);
+  const p = d && d.exists ? { id: pid, ...d.data() } : { id: pid, name: 'Joueur' };
+  const adm = await db.collection('admins').doc(pid).get().catch(() => null);
+  const isAdm = !!(adm && adm.exists);
+  const self = pid === S.uid;
+  const items = [
+    ['view', 'var(--court)', 'fa-user', 'Voir le profil'],
+    ['dm', 'var(--green)', 'fa-comment', 'Envoyer un message'],
+    ...(self ? [] : [
+      ['warn', 'var(--yellow)', 'fa-triangle-exclamation', `Avertir${p.warnings ? ` (${p.warnings} déjà)` : ''}`],
+      p.banned ? ['unban', 'var(--green)', 'fa-unlock', 'Lever la suspension'] : ['ban', 'var(--red)', 'fa-ban', 'Suspendre le compte'],
+      ['xp', '#6C7BFF', 'fa-bolt', "Remettre l'XP à zéro"],
+      ['posts', '#14B8C4', 'fa-broom', 'Supprimer toutes ses publications'],
+      isAdm ? ['unadmin', 'var(--faint)', 'fa-user-shield', 'Retirer les droits admin'] : ['admin', '#B65CFF', 'fa-user-shield', 'Nommer administrateur'],
+      ['delete', 'var(--red)', 'fa-skull', 'Supprimer le profil']
+    ])
+  ];
+  const sh = sheet({
+    title: p.name || 'Joueur',
+    body: `<div class="row" style="padding:0 0 14px;cursor:default">${avatar(p.name, p.avatarUrl, pid)}<div class="row-main"><b>${esc(p.name || '')}</b><small>${esc(p.email || '')}</small><small>${p.xp || 0} XP, inscrit ${relTime(p.createdAt) || '?'}</small></div></div>
+      <div class="menu-list">${items.map(([k, c, i, l]) => `<button class="menu-item" data-k="${k}"><span class="mi" style="background:${c}"><i class="fa-solid ${i}"></i></span>${l}</button>`).join('')}</div>`
+  });
+  sh.body.addEventListener('click', async e => {
+    const b = e.target.closest('[data-k]'); if (!b) return;
+    const k = b.dataset.k; const ref = db.collection('players').doc(pid); const name = p.name || 'ce joueur';
+    try {
+      if (k === 'view') { sh.close(); openProfile(pid); }
+      if (k === 'dm') { sh.close(); openChat(pid, p.name, p.avatarUrl); }
+      if (k === 'warn') {
+        const msg = await promptBox('Avertir ' + name, { text: 'Message envoyé au joueur :', multiline: true, value: 'Merci de respecter les règles de la communauté CourtUp.', okText: 'Envoyer', required: true });
+        if (!msg) return;
+        await ref.set({ warnings: FV.increment(1), lastWarning: msg, lastWarningAt: TS() }, { merge: true });
+        await db.collection('notifications').add({ toId: pid, fromId: 'system', fromName: 'Modération', type: 'warning', title: 'Avertissement', body: msg, read: false, createdAt: TS() });
+        logAction('Avertissement : ' + name, '⚠️'); toast(name + ' a été averti', '⚠️');
+      }
+      if (k === 'ban') {
+        if (!await confirmBox('Suspendre ' + name + ' ?', "Il ne pourra plus se connecter tant que la suspension n'est pas levée.", 'Suspendre')) return;
+        await ref.set({ banned: true, bannedAt: TS(), bannedBy: S.uid, online: false }, { merge: true });
+        logAction('Compte suspendu : ' + name, '🚫'); toast(name + ' est suspendu', '🚫');
+      }
+      if (k === 'unban') { await ref.set({ banned: false }, { merge: true }); logAction('Suspension levée : ' + name, '✅'); toast('Suspension levée', '✅'); }
+      if (k === 'xp') {
+        if (!await confirmBox("Remettre l'XP de " + name + ' à zéro ?', '', 'Remettre à zéro')) return;
+        await ref.set({ xp: 0 }, { merge: true }); await db.collection('userStats').doc(pid).set({ xp: 0 }, { merge: true });
+        logAction('XP remis à zéro : ' + name, '⚡'); toast('XP remis à zéro', '⚡');
+      }
+      if (k === 'posts') {
+        if (!await confirmBox('Supprimer toutes les publications de ' + name + ' ?', 'Action définitive.', 'Tout supprimer')) return;
+        const s = await db.collection('feed').where('authorId', '==', pid).get();
+        const bt = db.batch(); s.docs.slice(0, 450).forEach(x => bt.delete(x.ref)); await bt.commit();
+        logAction(`${s.size} publications supprimées (${name})`, '🧹'); toast(plural(s.size, 'publication supprimée', 'publications supprimées'), '🧹');
+      }
+      if (k === 'admin') {
+        if (!await confirmBox('Nommer ' + name + ' administrateur ?', 'Il aura accès à toute la modération.', 'Confirmer', false)) return;
+        await db.collection('admins').doc(pid).set({ email: p.email || '', addedBy: S.uid, addedAt: TS() });
+        logAction('Admin ajouté : ' + name, '🛡️'); toast(name + ' est admin', '🛡️');
+      }
+      if (k === 'unadmin') { await db.collection('admins').doc(pid).delete(); logAction('Admin retiré : ' + name, '🛡️'); toast('Droits admin retirés', '🛡️'); }
+      if (k === 'delete') {
+        if (!await confirmBox('Supprimer le profil de ' + name + ' ?', "Le profil et les stats sont effacés. Pour bloquer la connexion, suspends plutôt le compte.", 'Supprimer')) return;
+        await ref.delete(); await db.collection('userStats').doc(pid).delete().catch(() => {});
+        logAction('Profil supprimé : ' + name, '💀'); toast('Profil supprimé', '🗑️');
+      }
+      if (!['view', 'dm'].includes(k)) { sh.close(); if (S.view === 'admin' && adminTab === 'players') renderAdmin(); }
+    } catch (err) { toastErr('Action impossible', err); }
+  });
+}
+window.adminPlayerActions = adminPlayerActions;
+
+/* ───────── Signalements ───────── */
+const REPORT_ICO = { player: '👤', post: '📝', court: '📍', story: '📸', chat: '💬' };
+function adminReportsView(body) {
+  if (!adminReports.length) { body.innerHTML = `<div class="empty"><div class="empty-ico">🛡️</div><b>Aucun signalement ouvert</b>La communauté se tient bien.</div>`; return; }
+  body.innerHTML = adminReports.map(r => `<div class="adm-card">
+    <div style="display:flex;gap:10px;align-items:flex-start"><span style="font-size:26px">${REPORT_ICO[r.type] || '🚩'}</span>
+      <div style="flex:1;min-width:0"><b>${esc(r.reason || 'Signalement')}</b>
+        <div style="color:var(--muted);font-size:13.5px">Concerne ${esc(r.targetName || r.targetId || '?')}, signalé par ${esc(r.reporterName || '?')} ${relTime(r.createdAt)}</div>
+        ${r.details ? `<p style="margin-top:6px;font-size:14px">${esc(r.details)}</p>` : ''}
+        ${r.preview ? `<p style="margin-top:6px;font-size:14px;padding:8px 10px;border-radius:10px;background:var(--surface-2)">${esc(r.preview)}</p>` : ''}</div></div>
+    <div class="adm-actions">
+      <button class="btn btn-ghost btn-sm" data-act="reportView" data-id="${r.id}"><i class="fa-solid fa-eye"></i> Voir</button>
+      ${r.type === 'post' ? `<button class="btn btn-danger btn-sm" data-act="reportDeletePost" data-id="${r.id}"><i class="fa-solid fa-trash"></i> Supprimer le post</button>` : ''}
+      ${r.type === 'story' ? `<button class="btn btn-danger btn-sm" data-act="reportDeleteStory" data-id="${r.id}"><i class="fa-solid fa-trash"></i> Supprimer la story</button>` : ''}
+      ${r.authorId || r.type === 'player' ? `<button class="btn btn-ghost btn-sm" data-act="reportUser" data-id="${r.id}"><i class="fa-solid fa-gavel"></i> Sanctionner</button>` : ''}
+      <button class="btn btn-green btn-sm" data-act="reportResolve" data-id="${r.id}"><i class="fa-solid fa-check"></i> Traité</button>
+    </div></div>`).join('');
+}
+const repById = id => adminReports.find(r => r.id === id) || {};
+A.reportView = async el => {
+  const r = repById(el.dataset.id);
+  if (r.type === 'player') return openProfile(r.targetId);
+  if (r.type === 'court') { go('map'); return setTimeout(() => { const t = S.courts.find(c => c.id === r.targetId); if (t) { map.flyTo([t.lat, t.lng], 16); openCourt(t.id); } else toast('Terrain introuvable (déjà supprimé ?)', 'ℹ️'); }, 350); }
+  if (r.type === 'chat') return openCourtChat(r.targetId, r.targetName, r.targetId.startsWith('match_'));
+  if (r.type === 'post') { const d = await db.collection('feed').doc(r.postId || r.targetId).get().catch(() => null); if (d && d.exists) { postCache[d.id] = d.data(); A.openPostSheet({ dataset: { id: d.id } }); } else toast('Publication déjà supprimée', 'ℹ️'); return; }
+  if (r.type === 'story') { const d = await db.collection('stories').doc(r.targetId).get().catch(() => null); if (d && d.exists) openStoryViewer([{ id: d.id, ...d.data() }]); else toast('Story expirée ou supprimée', 'ℹ️'); }
+};
+A.reportDeletePost = async el => {
+  const r = repById(el.dataset.id);
+  if (!await confirmBox('Supprimer cette publication ?', '', 'Supprimer')) return;
+  try {
+    await db.collection('feed').doc(r.postId || r.targetId).delete();
+    await resolveReport(r, 'Publication supprimée');
+  } catch (e) { toastErr('Suppression impossible', e); }
+};
+A.reportDeleteStory = async el => {
+  const r = repById(el.dataset.id);
+  try { await db.collection('stories').doc(r.targetId).delete(); await resolveReport(r, 'Story supprimée'); } catch (e) { toastErr('Suppression impossible', e); }
+};
+A.reportUser = el => { const r = repById(el.dataset.id); adminPlayerActions(r.type === 'player' ? r.targetId : r.authorId); };
+A.reportResolve = el => resolveReport(repById(el.dataset.id), 'Signalement traité');
+async function resolveReport(r, label) {
+  try {
+    await db.collection('reports').doc(r.id).set({ status: 'resolved', resolvedBy: S.uid, resolvedAt: TS(), resolution: label }, { merge: true });
+    if (r.reporterId) notify(r.reporterId, { type: 'broadcast', title: 'Signalement traité', body: `Merci ! Ton signalement concernant ${r.targetName || 'un contenu'} a été traité.` });
+    logAction(label + ' (' + (r.reason || '') + ')', '🛡️'); toast(label, '✅');
+  } catch (e) { toastErr('Action impossible', e); }
+}
+
+/* ───────── Publications ───────── */
+async function adminPosts(body) {
+  try {
+    const snap = await db.collection('feed').orderBy('createdAt', 'desc').limit(100).get();
+    if (snap.empty) { body.innerHTML = `<div class="empty">Aucune publication</div>`; return; }
+    body.innerHTML = snap.docs.map(d => {
+      const p = d.data(); postCache[d.id] = p; const m = mediaOf(p)[0];
+      return `<div class="adm-card"><div class="row">${avatar(p.authorName, p.authorAvatar, p.authorId)}
+        <div class="row-main"><b>${esc(p.authorName || 'Joueur')}</b><small>${esc((POST_TYPES[p.type] || POST_TYPES.general)[1] || 'Publication')} ${relTime(p.createdAt)}, ${Object.keys(p.likes || {}).length} j'aime</small></div>
+        ${m && m.type === 'image' ? `<img src="${esc(safeUrl(m.url))}" alt="" style="width:52px;height:52px;border-radius:12px;object-fit:cover">` : m ? '<i class="fa-solid fa-film" style="font-size:22px;color:var(--faint)"></i>' : ''}</div>
+        <p style="margin-top:8px;font-size:14px;color:var(--muted)">${esc((p.text || p.question || '').slice(0, 160))}</p>
+        <div class="adm-actions"><button class="btn btn-ghost btn-sm" data-act="openPostSheet" data-id="${d.id}"><i class="fa-solid fa-eye"></i> Voir</button><button class="btn btn-danger btn-sm" data-act="adminDelPost" data-id="${d.id}"><i class="fa-solid fa-trash"></i> Supprimer</button><button class="btn btn-ghost btn-sm" data-act="adminPlayer" data-id="${esc(p.authorId)}"><i class="fa-solid fa-gavel"></i> Auteur</button></div></div>`;
+    }).join('');
+  } catch (e) { body.innerHTML = failBox(e); }
+}
+A.adminDelPost = async el => { await deletePost(el.dataset.id, postCache[el.dataset.id]); renderAdmin(); };
+
+/* ───────── Matchs ───────── */
+function adminMatches(body) {
+  if (!matches.length) { body.innerHTML = `<div class="empty">Aucun match</div>`; return; }
+  body.innerHTML = matches.map(m => `<div class="adm-card"><div class="row"><div class="match-format" style="width:46px;height:46px;font-size:14px">${esc(matchFormat(m))}</div>
+    <div class="row-main"><b>${esc(m.title || 'Match')}</b><small>${esc(m.loc || '?')}, par ${esc(m.createdByName || '?')}</small><small>${esc(whenLabel(m))}, ${(m.playerIds || []).length} inscrits${matchExpired(m) ? ', terminé' : ''}</small></div>
+    <button class="btn btn-danger btn-xs" data-act="adminDelMatch" data-id="${m.id}"><i class="fa-solid fa-trash"></i></button></div></div>`).join('');
+}
+A.adminDelMatch = async el => {
+  const m = matches.find(x => x.id === el.dataset.id) || {};
+  if (!await confirmBox('Supprimer « ' + (m.title || 'ce match') + ' » ?', '', 'Supprimer')) return;
+  try { await db.collection('matches').doc(el.dataset.id).delete(); logAction('Match supprimé : ' + (m.title || ''), '🗑️'); toast('Match supprimé', '🗑️'); renderAdmin(); }
+  catch (e) { toastErr('Suppression impossible', e); }
+};
+
+/* ───────── Journal ───────── */
+async function adminLogs(body) {
+  try {
+    const snap = await db.collection('activity_logs').orderBy('createdAt', 'desc').limit(80).get();
+    body.innerHTML = snap.empty ? `<div class="empty"><div class="empty-ico">📋</div><b>Journal vide</b>Les actions de modération seront tracées ici.</div>`
+      : snap.docs.map(d => { const l = d.data(); return `<div class="row" style="cursor:default"><span class="av" style="background:var(--surface-2);font-size:20px">${esc(l.icon || '📌')}</span><div class="row-main"><b style="white-space:normal">${esc(l.action || '')}</b><small>${esc(l.userName || '?')}, ${relTime(l.createdAt)}</small></div></div>`; }).join('');
+  } catch (e) { body.innerHTML = failBox(e); }
+}
