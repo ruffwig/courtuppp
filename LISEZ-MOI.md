@@ -1,5 +1,12 @@
 # CourtUp v8.2
 
+**Nouveautés v8.2.2 — renommage des terrains optimisé**
+- Beaucoup plus rapide : une seule requête OpenStreetMap (Overpass) par zone d'environ 5 km au lieu d'une requête par terrain, 3 zones en parallèle. Toute la base en environ 30 à 60 min au lieu de ~4 h. Vitesse et temps restant affichés.
+- Recherche plus juste : on prend le lieu qui **contient** le terrain (le plus précis d'abord : terrain nommé, école, gymnase/complexe, parc, cité), la rue la plus proche par la géométrie réelle, le quartier, et la **commune exacte** (limites administratives).
+- Noms plus propres : article seulement devant un nom commun (« du parc Montcalm », « de l'école Jules Ferry »), sinon « Terrain de basket – Antigone » ; plusieurs terrains dans le même parc → « … – terrain 2 ».
+- Nouveau choix « Génériques + refaire les renommages automatiques » pour corriger les terrains déjà renommés par l'ancienne version.
+- Si OpenStreetMap est saturé, repli automatique sur l'ancienne méthode (1 terrain/s).
+
 **Nouveautés v8.2.1**
 - **Renommage gratuit des terrains, sans IA ni clé API** : Administration → Terrains → « Renommer les terrains » → moteur « Gratuit, sans IA ». Le nom vient d'OpenStreetMap (parc, école, gymnase, quartier ou rue : « Terrain de basket du parc Montcalm », « City stade de l'école Jules Ferry »…), avec adresse, ville, type, sol et description. Pas de doublon dans une même ville. Environ 1 terrain par seconde (limite d'OpenStreetMap) : ~4 h pour toute la base, page ouverte, pause et reprise possibles. Le moteur « IA Claude » reste disponible avec une clé API.
 
