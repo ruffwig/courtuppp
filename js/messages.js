@@ -263,6 +263,9 @@ function openCourtChat(id, name, isMatch = false) {
   $('#ch-input', el).placeholder = S.isGuest ? 'Crée un compte pour écrire' : 'Écris au groupe…';
   $('#ch-input', el).disabled = S.isGuest;
   let firstSnap = true;
+  // les notifications de cette discussion sont lues dès qu'on l'ouvre
+  const readNotifs = () => S.notifs.filter(n => !n.read && n.chatId === id).forEach(n => { n.read = true; db.collection('notifications').doc(n.id).update({ read: true }).catch(() => {}); });
+  readNotifs(); setDot('notif-count', S.notifs.filter(n => !n.read).length);
   chat.unsubs.push(db.collection('courtChats').doc(id).collection('messages').orderBy('at', 'asc').limitToLast(120).onSnapshot(snap => {
     const msgs = snap.docs.map(d => ({ id: d.id, pending: d.metadata.hasPendingWrites, ...d.data({ serverTimestamps: 'estimate' }) }));
     if (firstSnap && !msgs.length && !S.isGuest && !isMatch) botPost(id, 'Bienvenue sur le chat de ' + (name || 'ce terrain') + ' ! Dis aux autres quand tu passes jouer. Reste fair-play 🤝');
@@ -328,6 +331,15 @@ async function sendChat() {
     } else if (chat.mode === 'group') {
       await db.collection('courtChats').doc(chat.cid).collection('messages').add({ from: S.uid, fromName: S.name, text, at: TS() });
       addXP(1);
+      if (chat.cid.startsWith('match_')) {
+        // une notification par inscrit au plus toutes les 3 min pour ce match (évite le spam)
+        const key = 'cu_mn_' + chat.cid; const last = lsGet(key, 0);
+        const m = (typeof matches !== 'undefined' ? matches : []).find(x => 'match_' + x.id === chat.cid);
+        if (m && Date.now() - last > 3 * 60000) {
+          lsSet(key, Date.now());
+          notifyMatch(m, { type: 'match_chat', title: '💬 ' + (m.title || 'Match'), body: `${S.name} : ${text.slice(0, 90)}` }, true);
+        }
+      }
     }
   } catch (e) { inp.value = text; $('#ch-send').disabled = false; toastErr("Le message n'est pas parti", e); }
 }
@@ -338,6 +350,8 @@ function chatMenu() {
     const f = S.following.has(chat.peer.id);
     items.push(['profile', 'var(--court)', 'fa-user', 'Voir le profil'], ['follow', 'var(--green)', f ? 'fa-user-minus' : 'fa-user-plus', f ? 'Ne plus suivre' : 'Suivre'], ['report', 'var(--yellow)', 'fa-flag', 'Signaler'], ['clear', 'var(--red)', 'fa-trash', 'Effacer ma copie de la discussion']);
   } else if (chat.mode === 'group') {
+    const m = chat.cid.startsWith('match_') && (typeof matches !== 'undefined' ? matches : []).find(x => 'match_' + x.id === chat.cid);
+    if (m) items.push(['mute', 'var(--court)', (m.mutedBy || []).includes(S.uid) ? 'fa-bell' : 'fa-bell-slash', (m.mutedBy || []).includes(S.uid) ? 'Réactiver les notifications du match' : 'Couper les notifications du match']);
     items.push(['report', 'var(--yellow)', 'fa-flag', 'Signaler un abus dans ce chat']);
     if (S.isAdmin) items.push(['purge', 'var(--red)', 'fa-broom', 'Vider le chat (admin)']);
   } else if (chat.mode === 'bot') items.push(['reset', 'var(--red)', 'fa-rotate-left', "Effacer l'historique"]);
@@ -361,6 +375,7 @@ function chatMenu() {
       await b2.commit().then(() => { toast('Chat vidé', '🧹'); logAction('Chat vidé : ' + $('#ch-name').textContent, '🧹'); }).catch(er => toastErr('Action impossible', er));
     }
     if (k === 'reset') { lsSet('cu_bot_' + S.uid, []); openBot(); }
+    if (k === 'mute') { const m = matches.find(x => 'match_' + x.id === chat.cid); if (m) toggleMatchMute(m); }
   });
 }
 

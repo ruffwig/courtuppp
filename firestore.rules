@@ -75,7 +75,10 @@ service cloud.firestore {
       allow read: if signedIn();
       allow create: if active() && request.resource.data.creatorId == me();
       allow update: if isAdmin() || (signedIn() && resource.data.creatorId == me())
-        || (active() && onlyChanged(['playerIds', 'playerNames']));
+        || (active() && onlyChanged(['playerIds', 'playerNames']))
+        || (active() && onlyChanged(['mutedBy'])
+            && request.resource.data.mutedBy.toSet().difference(resource.data.get('mutedBy', []).toSet())
+              .union(resource.data.get('mutedBy', []).toSet().difference(request.resource.data.mutedBy.toSet())).hasOnly([me()]));
       allow delete: if isAdmin() || (signedIn() && resource.data.creatorId == me());
     }
 

@@ -1,4 +1,10 @@
-# CourtUp v8
+# CourtUp v8.1
+
+**Nouveautés v8.1**
+- **Matchs** : l'organisateur et les inscrits sont notifiés quand un joueur quitte (ou rejoint) le match, avec le nombre de places restantes ; un message automatique l'annonce aussi dans la discussion du match.
+- **Discussion de match** : chaque message notifie les autres inscrits (regroupé : une notification par personne toutes les 3 minutes au plus). Toucher la notification ouvre la discussion. Cloche dans la fiche du match ou menu ⋯ du chat pour couper/réactiver ces notifications.
+- **Appels** : raccrocher coupe l'appel instantanément chez les deux (canal direct + base en secours, et fin automatique si l'autre ferme l'app ou perd le réseau). Reconnexion automatique quand le réseau change, qualité vidéo adaptée à la connexion (indicateur à 3 barres), caméra en pause quand l'app passe en arrière-plan, écran maintenu allumé, décroché plus rapide.
+- ⚠️ **Règles Firestore modifiées** (option « couper les notifications du match ») : republie `firestore.rules` dans la console Firebase.
 
 **Nouveautés v8**
 - **Accueil** : météo du jour, 9 raccourcis (Matchs, Près de moi, En direct, Défis, Entraînement, Boutique *bientôt*, Classement, Joueurs, Tournois *bientôt*), terrains où l'on joue en ce moment, défis de la semaine avec XP, bannière boutique.

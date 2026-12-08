@@ -8,6 +8,8 @@ const NOTIF_STYLE = {
   mention: ['fa-at', '#B65CFF', 'nSocial'],
   message: ['fa-paper-plane', 'var(--court)', 'nMsg'],
   match: ['fa-basketball', 'var(--ball)', 'nMatch'],
+  match_leave: ['fa-person-walking-arrow-right', 'var(--yellow)', 'nMatch'],
+  match_chat: ['fa-comments', 'var(--ball)', 'nMatch'],
   court_arrival: ['fa-location-dot', 'var(--green)', 'nMatch'],
   admin_court: ['fa-map-pin', 'var(--yellow)', null],
   broadcast: ['fa-bullhorn', 'var(--ball)', null],
@@ -21,6 +23,8 @@ function notifText(n) {
     case 'comment': return `${who} a commenté : « ${esc(n.preview || '')} »`;
     case 'mention': return `${who} t'a mentionné dans une publication`;
     case 'court_arrival': return `${who} est sur le terrain <b>${esc(n.courtName || '')}</b>`;
+    case 'match_leave': return `<b>${esc(n.matchTitle || 'Match')}</b><br>${esc(n.body || '')}`;
+    case 'match_chat': return `<b>${esc(n.matchTitle || 'Discussion du match')}</b><br>${esc(n.body || '')}`;
     case 'broadcast': return `<b>Annonce CourtUp</b><br>${esc(n.body || n.text || '')}`;
     case 'warning': return `<b>Avertissement de la modération</b><br>${esc(n.body || '')}`;
     default: return `${n.title ? `<b>${esc(n.title)}</b><br>` : ''}${esc(n.body || n.text || '')}`;
@@ -52,7 +56,7 @@ function pushLocal(n) {
       if (navigator.serviceWorker && navigator.serviceWorker.controller) navigator.serviceWorker.ready.then(r => r.showNotification('CourtUp', opts));
       else new Notification('CourtUp', opts);
     } catch (e) {}
-  } else if (!document.hidden && n.type !== 'message') {
+  } else if (!document.hidden && n.type !== 'message' && !(n.type === 'match_chat' && chat.cid === n.chatId)) {
     toast(plain.slice(0, 90), '🔔');
   }
 }
@@ -86,7 +90,8 @@ A.openNotif = async el => {
       }
       return go('home');
     case 'message': return openChat(n.fromId, n.fromName, n.fromAvatar);
-    case 'match': return go('matches');
+    case 'match': case 'match_leave': return n.matchId && matches.find(x => x.id === n.matchId) ? A.openMatch({ dataset: { id: n.matchId } }) : go('matches');
+    case 'match_chat': return openCourtChat(n.chatId || 'match_' + n.matchId, n.matchTitle || 'Match', true);
     case 'court_arrival': return n.courtId ? openCourtById(n.courtId) : go('map');
     case 'admin_court': if (S.isAdmin) { go('admin'); A.adminTab($('#admin-tabs [data-tab="pending"]')); } return;
     default: renderNotifs();

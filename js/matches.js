@@ -66,8 +66,28 @@ function renderMapMatches() {
     : `<div class="empty" style="padding:22px"><b>Aucun match annoncé</b>Lance le premier.<br><button class="btn btn-ball btn-sm" data-act="openCreateMatch">Créer un match</button></div>`;
 }
 window.renderMapMatches = renderMapMatches;
+async function toggleMatchMute(m) {
+  const muted = (m.mutedBy || []).includes(S.uid);
+  try {
+    await db.collection('matches').doc(m.id).update({ mutedBy: muted ? FV.arrayRemove(S.uid) : FV.arrayUnion(S.uid) });
+    m.mutedBy = muted ? (m.mutedBy || []).filter(x => x !== S.uid) : [...(m.mutedBy || []), S.uid];
+    toast(muted ? 'Notifications du match réactivées' : 'Notifications du match coupées', muted ? '🔔' : '🔕');
+  } catch (e) { toastErr('Action impossible', e); }
+}
+window.toggleMatchMute = toggleMatchMute;
 A.matchTab = el => { matchTab = el.dataset.tab; setSeg(el.closest('.seg'), el); renderMatches(); };
 
+/** Notifie l'organisateur et les inscrits d'un match (sauf moi et ceux qui ont coupé les notifs) */
+function notifyMatch(m, data, includeCreator) {
+  const muted = new Set(m.mutedBy || []);
+  const ids = new Set([...(m.playerIds || []), ...(includeCreator && m.creatorId ? [m.creatorId] : [])]);
+  ids.delete(S.uid);
+  ids.forEach(id => { if (!muted.has(id)) notify(id, { matchId: m.id, chatId: 'match_' + m.id, matchTitle: m.title || 'Match', ...data }); });
+}
+window.notifyMatch = notifyMatch;
+function matchSystemMsg(matchId, text) {
+  return db.collection('courtChats').doc('match_' + matchId).collection('messages').add({ from: 'courtup_bot_v1', fromName: 'CourtUp', text, at: TS(), isBot: true }).catch(() => {});
+}
 A.joinMatch = async el => {
   if (!requireAccount('rejoindre un match')) return;
   const m = matches.find(x => x.id === el.dataset.id); if (!m) return;
@@ -82,7 +102,9 @@ A.joinMatch = async el => {
       if (ids.length >= max) throw new Error('Le match est complet');
       tx.update(ref, { playerIds: FV.arrayUnion(S.uid), playerNames: FV.arrayUnion(S.name) });
     });
-    notify(m.creatorId, { type: 'match', matchId: m.id, title: 'Nouveau joueur', body: `${S.name} a rejoint « ${m.title || 'ton match'} »` });
+    const n = (m.playerIds || []).length + 1;
+    notifyMatch(m, { type: 'match', title: 'Nouveau joueur', body: `${S.name} a rejoint « ${m.title || 'ton match'} » (${n}/${max})` }, true);
+    matchSystemMsg(m.id, `🏀 ${S.name} a rejoint le match (${n}/${max})`);
     db.collection('userStats').doc(S.uid).set({ games: FV.increment(1) }, { merge: true }).catch(() => {});
     S.stats.games = (S.stats.games || 0) + 1;
     toast('Tu es inscrit !', '🏀'); addXP(10, 'Match rejoint'); track('match');
@@ -93,6 +115,10 @@ async function leaveMatch(m) {
   try {
     await db.collection('matches').doc(m.id).update({ playerIds: FV.arrayRemove(S.uid), playerNames: FV.arrayRemove(S.name) });
     db.collection('userStats').doc(S.uid).set({ games: FV.increment(-1) }, { merge: true }).catch(() => {});
+    const left = (m.playerIds || []).filter(id => id !== S.uid).length;
+    const max = m.max || MAX_BY_FORMAT[matchFormat(m)] || 10;
+    notifyMatch(m, { type: 'match_leave', title: 'Un joueur a quitté le match', body: `${S.name} s'est désinscrit de « ${m.title || 'ton match'} ». Il reste ${left}/${max} joueurs.` }, true);
+    matchSystemMsg(m.id, `👋 ${S.name} a quitté le match (${left}/${max})`);
     toast('Désinscription prise en compte', '👋');
   } catch (e) { toastErr('Action impossible', e); }
 }
@@ -112,6 +138,7 @@ A.openMatch = (el, e) => {
     foot: `${joined || mine ? `<button class="btn btn-ghost" data-m="chat"><i class="fa-solid fa-comments"></i> Discussion</button>` : ''}
       ${mine || S.isAdmin ? `<button class="btn btn-danger" data-m="delete" style="flex:0 0 auto"><i class="fa-solid fa-trash"></i></button>` : ''}
       ${joined && !mine ? `<button class="btn btn-ghost" data-m="leave">Me désinscrire</button>` : ''}
+      ${joined || mine ? `<button class="btn btn-ghost" data-m="mute" style="flex:0 0 auto" aria-label="Notifications du match"><i class="fa-solid ${(m.mutedBy || []).includes(S.uid) ? 'fa-bell-slash' : 'fa-bell'}"></i></button>` : ''}
       ${!joined && ids.length < max ? `<button class="btn btn-ball" data-m="join">Rejoindre</button>` : ''}
       <button class="btn btn-ghost" data-m="share" style="flex:0 0 auto" aria-label="Partager"><i class="fa-regular fa-paper-plane"></i></button>`
   });
@@ -121,6 +148,7 @@ A.openMatch = (el, e) => {
     if (k === 'join') { sh.close(); A.joinMatch({ dataset: { id: m.id }, innerHTML: '', disabled: false }); }
     if (k === 'leave') { sh.close(); leaveMatch(m); }
     if (k === 'chat') { sh.close(); openCourtChat('match_' + m.id, m.title || 'Match', true); }
+    if (k === 'mute') toggleMatchMute(m);
     if (k === 'court') { sh.close(); openCourtById(m.courtId); }
     if (k === 'share') { const txt = `${m.title} — ${matchFormat(m)}, ${whenLabel(m)} à ${m.loc}. Rejoins-nous sur CourtUp 🏀`; try { navigator.share ? await navigator.share({ text: txt, url: location.href }) : (await navigator.clipboard.writeText(txt), toast('Copié', '📋')); } catch (er) {} }
     if (k === 'delete') {
