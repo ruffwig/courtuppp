@@ -16,6 +16,9 @@ function startApp() {
   listenNotifs();
   listenMatches();
   loadStories();
+  listenCheckins();
+  listenCalls();
+  renderHub(); loadHubWeather();
   loadFeed();
   listenAdmin();
 

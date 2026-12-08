@@ -1,4 +1,18 @@
-# CourtUp v7
+# CourtUp v8
+
+**Nouveautés v8**
+- **Accueil** : météo du jour, 9 raccourcis (Matchs, Près de moi, En direct, Défis, Entraînement, Boutique *bientôt*, Classement, Joueurs, Tournois *bientôt*), terrains où l'on joue en ce moment, défis de la semaine avec XP, bannière boutique.
+- **Entraînement** : 5 séances guidées (shoot, dribble, finitions, physique, défense) avec minuteur.
+- **Boutique et tournois** : pages « bientôt disponible » avec liste d'attente (collection `waitlist`).
+- **Fiche terrain** : « X joueurs sur le terrain en ce moment » (joueurs CourtUp localisés à moins de 120 m ou ayant fait « J'y suis »), avec leurs avatars, et le compteur sur l'épingle de la carte. Bouton « Je pars ».
+- **Appels** : appel vocal ou vidéo depuis une discussion privée (icônes téléphone et caméra), passage en vidéo à tout moment, caméra avant/arrière, micro coupé, appel manqué notifié, trace de l'appel dans la discussion.
+- **Assistant IA (admins)** : Administration → « Assistant IA ». Il connaît l'app et agit sur la base : chiffres clés, terrains en attente (valider avec correction, refuser avec motif), recherche et modification de terrains, doublons, signalements, joueurs (avertir, suspendre), publications, matchs, annonces. Les actions sensibles (suppression, refus, suspension, annonce) attendent ta confirmation.
+- **Renommage IA des terrains** : Administration → Terrains → « Renommer les terrains avec l'IA ». Pour chaque terrain, l'IA récupère le lieu réel (parc, école, rue, quartier, ville via OpenStreetMap) et propose un vrai nom, l'adresse, le type, le sol et une description. Zone visible, autour de moi, une ville ou toute la base ; aperçu ou automatique ; pause et reprise. L'ancien nom est gardé dans `originalName`.
+
+**Activer l'IA** : crée une clé API sur https://console.anthropic.com (paiement à l'usage), puis colle-la dans Administration → Assistant IA. Elle est enregistrée uniquement sur ton appareil, jamais dans le code ni dans Firebase. Pour le renommage en masse, garde le modèle Haiku (le moins cher).
+
+⚠️ Republie `firestore.rules` (nouvelles collections `calls` et `waitlist`).
+
 
 **v7 — performances** : la base contient ~15 000 terrains (import OpenStreetMap). L'app ne les télécharge plus tous : elle charge seulement ceux de la zone affichée sur la carte (≈ 500 au lieu de 15 000, soit environ 30 fois moins de lectures Firebase), dessine des points légers quand on est loin et des épingles quand on zoome, démarre immédiatement avec le profil gardé en local, n'utilise plus le cache disque Firestore (30 Mo qui bloquaient le démarrage) et ne met plus les tuiles de carte en cache (jusqu'à 200 Mo). Le fil se charge par 20 publications avec « Voir plus ».
 

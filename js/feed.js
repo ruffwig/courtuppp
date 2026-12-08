@@ -252,7 +252,7 @@ function openComments(id) {
       await db.collection('feed').doc(id).collection('comments').add({ authorId: S.uid, authorName: S.name, authorAvatar: S.avatar || '', text, at: TS() });
       db.collection('feed').doc(id).update({ commentCount: FV.increment(1) }).catch(() => {});
       notify(p.authorId, { type: 'comment', postId: id, preview: text.slice(0, 60), title: 'Nouveau commentaire', body: S.name + ' a commenté ta publication' });
-      addXP(2);
+      addXP(2); track('comment');
     } catch (e) { toastErr("Le commentaire n'a pas été publié", e); inp.value = text; }
   };
   send.addEventListener('click', go2);
@@ -322,7 +322,7 @@ function openComposer(preset = {}) {
       if (preset.courtId) { data.courtId = preset.courtId; data.courtName = preset.courtName; }
       await db.collection('feed').add(data);
       notifyMentions(text);
-      sh.close(); toast('Publié !', '🔥'); addXP(5, 'Publication');
+      sh.close(); toast('Publié !', '🔥'); addXP(5, 'Publication'); track('post');
     } catch (e) { btnBusy(btn, false); toastErr('Publication impossible', e); }
   });
 }
@@ -434,7 +434,7 @@ A.newShort = async () => {
     try {
       const m = await uploadMedia(f, 'shorts', r => $('#sh-prog', sh.el).style.width = Math.round(r * 100) + '%');
       await db.collection('feed').add({ authorId: S.uid, authorName: S.name, authorAvatar: S.avatar || '', text, type: 'short', videoUrl: m.url, media: [m], likes: {}, commentCount: 0, createdAt: TS() });
-      sh.close(); toast('Short publié', '🎬'); addXP(15, 'Short');
+      sh.close(); toast('Short publié', '🎬'); addXP(15, 'Short'); track('post');
     } catch (err) { btnBusy(e.currentTarget, false); toastErr("L'envoi du short a échoué", err); }
   });
 };

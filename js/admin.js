@@ -35,7 +35,7 @@ function renderAdmin() {
   if (!S.isAdmin) return;
   const body = $('#admin-body');
   body.innerHTML = '<div class="skeleton"></div><div class="skeleton"></div>';
-  ({ dash: adminDash, pending: adminPendingView, courts: adminCourts, players: adminPlayers, reports: adminReportsView, posts: adminPosts, matches: adminMatches, logs: adminLogs }[adminTab] || adminDash)(body);
+  ({ ai: adminAI, dash: adminDash, pending: adminPendingView, courts: adminCourts, players: adminPlayers, reports: adminReportsView, posts: adminPosts, matches: adminMatches, logs: adminLogs }[adminTab] || adminDash)(body);
 }
 VIEW_HOOKS.admin = renderAdmin;
 const failBox = e => `<div class="empty"><div class="empty-ico">🔒</div><b>Lecture refusée</b>${esc(e.message)}<br><small>Vérifie les règles Firestore (fichier firestore.rules fourni).</small></div>`;
@@ -73,6 +73,8 @@ async function adminDash(body) {
       <div class="adm-quick">
         <button class="btn btn-ball" data-act="adminBroadcast"><i class="fa-solid fa-bullhorn"></i> Annonce</button>
         <button class="btn btn-ghost" data-act="adminAddAdmin"><i class="fa-solid fa-user-shield"></i> Ajouter un admin</button>
+        <button class="btn btn-ghost" data-act="adminGoTab" data-tab="ai"><i class="fa-solid fa-robot"></i> Assistant IA</button>
+        <button class="btn btn-ghost" data-act="openRenamer"><i class="fa-solid fa-wand-magic-sparkles"></i> Renommer les terrains</button>
       </div>
       <p style="color:var(--faint);font-size:12.5px;padding:16px">Connecté en administrateur : ${esc(S.email)}</p>`;
   } catch (e) { body.innerHTML = failBox(e); }
@@ -168,7 +170,8 @@ A.adminReject = async el => {
 /* ───────── Terrains en ligne ───────── */
 async function adminCourts(body) {
   body.innerHTML = `<label class="search-field sf-pad"><i class="fa-solid fa-magnifying-glass"></i><input id="adm-court-q" placeholder="Nom du terrain (début du nom)"></label>
-    <p class="muted-sm" style="padding:0 16px 10px">Sans recherche : les 40 derniers terrains ajoutés (hors import OpenStreetMap). Pour un terrain précis, ouvre-le aussi depuis la carte.</p><div id="adm-courts"><div class="skeleton"></div></div>`;
+    <p class="muted-sm" style="padding:0 16px 10px">Sans recherche : les 40 derniers terrains ajoutés (hors import OpenStreetMap). Pour un terrain précis, ouvre-le aussi depuis la carte.</p>
+    <div style="padding:0 16px 12px"><button class="btn btn-ball btn-sm" data-act="openRenamer"><i class="fa-solid fa-wand-magic-sparkles"></i> Renommer les terrains avec l'IA</button></div><div id="adm-courts"><div class="skeleton"></div></div>`;
   let recent = [];
   try {
     const s = await db.collection('terrains').orderBy('createdAt', 'desc').limit(120).get();

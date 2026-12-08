@@ -20,9 +20,14 @@ function courtRating(t) {
   const r = t.ratings || {}; const v = Object.values(r).filter(n => typeof n === 'number');
   return v.length ? { avg: v.reduce((a, b) => a + b, 0) / v.length, n: v.length } : { avg: 0, n: 0 };
 }
+/** Joueurs CourtUp sur le terrain en ce moment : en ligne à moins de 120 m, ou check-in actif */
 function playersAt(t) {
-  const R = CU_CONFIG.courtRadius;
-  return S.players.filter(p => p.online && p.lat && p.lng && distM(p.lat, p.lng, t.lat, t.lng) <= R);
+  const R = CU_CONFIG.courtRadius; const out = new Map();
+  S.players.forEach(p => { if (isOnline(p) && p.lat && p.lng && distM(p.lat, p.lng, t.lat, t.lng) <= R) out.set(p.id, p); });
+  const me = S.playersById[S.uid];
+  if (me && S.coords && distM(S.coords.lat, S.coords.lng, t.lat, t.lng) <= R) out.set(S.uid, { ...me, id: S.uid, name: S.name, avatarUrl: S.avatar });
+  (S.checkins || []).forEach(c => { if (c.courtId === t.id && !out.has(c.userId)) out.set(c.userId, { id: c.userId, name: c.userName, avatarUrl: c.avatarUrl, checkin: true }); });
+  return [...out.values()];
 }
 
 /* ───────── Initialisation ───────── */
@@ -121,7 +126,7 @@ function pinIcon(t) {
   const live = playersAt(t).length > 0;
   return L.divIcon({
     className: '', iconSize: [40, 50], iconAnchor: [20, 49],
-    html: `<div class="pin ${live ? 'live' : ''} ${selectedCourt === t.id ? 'sel' : ''}">${PIN_SVG}${r.n ? `<span class="pin-rate"><i class="fa-solid fa-star"></i>${r.avg.toFixed(1).replace('.', ',')}</span>` : ''}</div>`
+    html: `<div class="pin ${live ? 'live' : ''} ${selectedCourt === t.id ? 'sel' : ''}">${PIN_SVG}${live ? `<span class="pin-live">${playersAt(t).length}</span>` : r.n ? `<span class="pin-rate"><i class="fa-solid fa-star"></i>${r.avg.toFixed(1).replace('.', ',')}</span>` : ''}</div>`
   });
 }
 function filteredCourts() {
@@ -189,7 +194,7 @@ function renderCourtCard() {
   el.innerHTML = `<div class="court-card" data-act="openCourtCard" data-id="${t.id}">
     <img src="${esc(courtImg(t))}" alt="" onerror="this.src='${COURT_IMG}'">
     <div class="cc-main"><b>${esc(t.name || 'Terrain')}</b><small>${esc(courtSub(t))}</small>
-      <div class="rate"><i class="fa-solid fa-star"></i>${r.n ? r.avg.toFixed(1).replace('.', ',') : '—'} <span>(${r.n ? plural(r.n, 'avis', 'avis') : 'pas encore noté'})</span></div></div>
+      <div class="rate"><i class="fa-solid fa-star"></i>${r.n ? r.avg.toFixed(1).replace('.', ',') : '—'} <span>(${r.n ? plural(r.n, 'avis', 'avis') : 'pas encore noté'})</span>${playersAt(t).length ? `<span class="live-n sm"><i></i>${playersAt(t).length} en ce moment</span>` : ''}</div></div>
     <span class="cc-go"><i class="fa-solid fa-chevron-right"></i></span></div>`;
 }
 A.openCourtCard = el => openCourt(el.dataset.id);
@@ -327,8 +332,8 @@ function starsRO(avg) {
 function occupancy(n) {
   if (!n) return ['var(--green)', 'Disponible', 'Personne sur place'];
   if (n <= 3) return ['var(--green)', 'Disponible', 'Peu fréquenté'];
-  if (n <= 9) return ['var(--yellow)', 'Animé', plural(n, 'joueur') + ' sur place'];
-  return ['var(--red)', 'Bondé', plural(n, 'joueur') + ' sur place'];
+  if (n <= 9) return ['var(--yellow)', 'Animé', 'Ça joue'];
+  return ['var(--red)', 'Bondé', 'Prévois d\'attendre'];
 }
 function courtAbout(t) {
   if (t.description) return t.description;
@@ -365,12 +370,16 @@ function fillCourtSheet(t) {
       <div class="pop-tile" id="pop-weather"><span class="pt-ico">⛅</span><div><b>—</b><small>Météo</small></div></div>
       <div class="pop-tile"><span class="pt-ico"><i class="fa-solid fa-table-cells-large"></i></span><div><b>${esc(t.sol || 'Terrain')}</b><small>${esc(t.type || 'Extérieur')}</small></div></div>
     </div>
+    <div class="live-banner ${here.length ? 'on' : ''}">
+      <span class="live-dot ${here.length ? '' : 'off'}"></span>
+      <div style="flex:1"><b>${here.length ? plural(here.length, 'joueur') + ' sur le terrain en ce moment' : 'Aucun joueur CourtUp sur le terrain'}</b><small>${here.length ? 'Utilisateurs CourtUp présents (localisation ou check-in)' : 'Fais un check-in pour prévenir les autres'}</small></div>
+      ${(S.checkins || []).some(c => c.courtId === t.id && c.userId === S.uid) ? `<button class="btn btn-ghost btn-xs" data-act="courtLeave" data-id="${t.id}">Je pars</button>` : (S.isGuest ? '' : `<button class="btn btn-ball btn-xs" data-act="courtCheckin" data-id="${t.id}">J'y suis</button>`)}
+    </div>
+    ${here.length ? `<div class="who-here">${here.map(p => `<button data-act="openProfile" data-id="${esc(p.id)}" style="text-align:center;font-size:12px;width:62px">${avatar(p.name, p.avatarUrl, p.id, 'av-50')}${esc(p.id === S.uid ? 'Toi' : (p.name || '').split(' ')[0])}</button>`).join('')}</div>` : ''}
     <div class="pop-about"><h3>À propos</h3><p>${esc(courtAbout(t))}</p></div>
-    ${here.length ? `<h3 style="margin:18px 0 8px">Sur le terrain</h3><div class="who-here">${here.map(p => `<button data-act="openProfile" data-id="${esc(p.id)}" style="text-align:center;font-size:12px;width:62px">${avatar(p.name, p.avatarUrl, p.id, 'av-50')}${esc((p.name || '').split(' ')[0])}</button>`).join('')}</div>` : ''}
     <h3 style="margin:18px 0 8px">${my ? 'Ta note' : 'Note ce terrain'}</h3>
     <div class="stars">${[1, 2, 3, 4, 5].map(n => `<button class="${n <= my ? 'on' : ''}" data-act="rateCourt" data-id="${t.id}" data-n="${n}" aria-label="${n} étoile${n > 1 ? 's' : ''}"><i class="fa-solid fa-star"></i></button>`).join('')}</div>
     <div class="pop-more">
-      <button class="btn btn-ghost btn-sm" data-act="courtCheckin" data-id="${t.id}"><i class="fa-solid fa-location-dot"></i> J'y suis</button>
       <button class="btn btn-ghost btn-sm" data-act="courtMatch" data-id="${t.id}"><i class="fa-solid fa-basketball"></i> Match ici</button>
       <button class="btn btn-ghost btn-sm" data-act="courtPost" data-id="${t.id}"><i class="fa-solid fa-pen"></i> Publier</button>
       <button class="btn btn-ghost btn-sm" data-act="courtReport" data-id="${t.id}"><i class="fa-solid fa-flag"></i> Signaler</button>
@@ -417,7 +426,9 @@ A.courtCheckin = async el => {
   if (!requireAccount('faire un check-in')) return;
   const t = courtById(el.dataset.id);
   try {
-    await db.collection('checkins').add({ userId: S.uid, userName: S.name, avatarUrl: S.avatar || '', courtId: t.id, courtName: t.name, checkedInAt: TS(), expiresAt: new Date(Date.now() + 4 * 3600e3) });
+    (S.checkins || []).filter(c => c.userId === S.uid).forEach(c => db.collection('checkins').doc(c.id).delete().catch(() => {}));
+    await db.collection('checkins').add({ userId: S.uid, userName: S.name, avatarUrl: S.avatar || '', courtId: t.id, courtName: t.name, checkedInAt: TS(), expiresAt: new Date(Date.now() + 3 * 3600e3) });
+    track('checkin');
     const upd = { lastCourt: t.name, lastCourtId: t.id };
     if (!S.coords) { upd.lat = t.lat; upd.lng = t.lng; }
     publishPresence(upd);
@@ -427,6 +438,11 @@ A.courtCheckin = async el => {
     if (!lsGet(key, false)) { S.coords = S.coords || { lat: t.lat, lng: t.lng }; checkArrival(); }
   } catch (e) { toastErr('Check-in impossible', e); }
 };
+A.courtLeave = async el => {
+  const mine = (S.checkins || []).filter(c => c.userId === S.uid);
+  try { await Promise.all(mine.map(c => db.collection('checkins').doc(c.id).delete())); toast('À la prochaine !', '👋'); }
+  catch (e) { toastErr('Action impossible', e); }
+};
 A.rateCourt = async el => {
   if (!requireAccount('noter un terrain')) return;
   const n = +el.dataset.n, id = el.dataset.id;
@@ -435,7 +451,7 @@ A.rateCourt = async el => {
     const first = !((courtById(id).ratings || {})[S.uid]);
     await db.collection('terrains').doc(id).update({ ['ratings.' + S.uid]: n });
     const c = courtMap.get(id); if (c) { c.ratings = { ...(c.ratings || {}), [S.uid]: n }; syncCourtsSoon(); }
-    toast(`Merci ! ${n} étoile${n > 1 ? 's' : ''}`, '⭐'); if (first) addXP(2);
+    toast(`Merci ! ${n} étoile${n > 1 ? 's' : ''}`, '⭐'); if (first) { addXP(2); track('court'); }
   } catch (e) { toastErr('Note non enregistrée', e); }
 };
 
@@ -543,7 +559,7 @@ function openCourtWizard(latlng) {
       sh._done = true; sh.close();
       if (newMarker) { map.removeLayer(newMarker); newMarker = null; }
       if (addMode) A.toggleAddMode();
-      toast('Terrain envoyé ! Un admin va le valider.', '🏀'); addXP(15, 'Terrain proposé');
+      toast('Terrain envoyé ! Un admin va le valider.', '🏀'); addXP(15, 'Terrain proposé'); track('court');
     } catch (e) { btnBusy(btn, false); toastErr("L'envoi a échoué", e); }
   });
   setTimeout(() => q('#cw-name').focus(), 350);

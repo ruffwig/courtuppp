@@ -125,6 +125,8 @@ function ensureChatEl() {
       <button class="icon-btn" data-c="close" aria-label="Retour"><i class="fa-solid fa-arrow-left"></i></button>
       <span id="ch-av" data-c="profile"></span>
       <div class="chat-who" data-c="profile"><b id="ch-name"></b><small id="ch-status"></small></div>
+      <button class="icon-btn ch-dm-only" data-act="callAudio" aria-label="Appel vocal"><i class="fa-solid fa-phone"></i></button>
+      <button class="icon-btn ch-dm-only" data-act="callVideo" aria-label="Appel vidéo"><i class="fa-solid fa-video"></i></button>
       <button class="icon-btn" data-c="menu" aria-label="Options"><i class="fa-solid fa-ellipsis-vertical"></i></button>
     </header>
     <div class="chat-body" id="ch-body"></div>
@@ -165,6 +167,7 @@ function openChatLayer() {
   return el;
 }
 function teardownChat() {
+  if (chat.el) chat.el.classList.remove('is-dm');
   chat.unsubs.forEach(u => { try { u(); } catch (e) {} }); chat.unsubs = [];
   if (chat.mode === 'dm' && chat.cid) setTyping(false);
   chat.mode = null; chat.cid = null; chat.peer = null; chat.courtId = null;
@@ -177,6 +180,7 @@ function openChat(pid, name, av) {
   if (!requireAccount('envoyer des messages')) return;
   const p = S.playersById[pid] || {};
   const el = openChatLayer();
+  el.classList.add('is-dm');
   chat.mode = 'dm'; chat.peer = { id: pid, name: p.name || name || 'Joueur', avatar: p.avatarUrl || av || '' };
   chat.cid = buildCid(S.uid, pid);
   $('#ch-av', el).innerHTML = avatar(chat.peer.name, chat.peer.avatar, pid);

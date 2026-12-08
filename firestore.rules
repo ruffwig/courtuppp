@@ -122,6 +122,24 @@ service cloud.firestore {
       allow delete: if isAdmin() || (signedIn() && resource.data.from == me());
     }
 
+    // ── Appels vocaux / vidéo : seuls l'appelant et l'appelé ──
+    match /calls/{callId} {
+      function inCall(d) { return signedIn() && (d.from == me() || d.to == me()); }
+      allow read: if inCall(resource.data);
+      allow create: if active() && request.resource.data.from == me();
+      allow update: if inCall(resource.data);
+      match /{side}/{cand} {
+        allow read, create: if signedIn() && side in ['callerCandidates', 'calleeCandidates']
+          && inCall(get(/databases/$(database)/documents/calls/$(callId)).data);
+      }
+    }
+
+    // ── Liste d'attente (boutique, tournois) ──
+    match /waitlist/{id} {
+      allow create, update: if isMember() && request.resource.data.uid == me();
+      allow read: if isAdmin();
+    }
+
     // ── Notifications ──
     match /notifications/{id} {
       allow read: if signedIn() && resource.data.toId == me();

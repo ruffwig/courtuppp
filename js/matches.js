@@ -85,7 +85,7 @@ A.joinMatch = async el => {
     notify(m.creatorId, { type: 'match', matchId: m.id, title: 'Nouveau joueur', body: `${S.name} a rejoint « ${m.title || 'ton match'} »` });
     db.collection('userStats').doc(S.uid).set({ games: FV.increment(1) }, { merge: true }).catch(() => {});
     S.stats.games = (S.stats.games || 0) + 1;
-    toast('Tu es inscrit !', '🏀'); addXP(10, 'Match rejoint');
+    toast('Tu es inscrit !', '🏀'); addXP(10, 'Match rejoint'); track('match');
   } catch (e) { btnBusy(el, false); toastErr(e.message || 'Inscription impossible', e); }
 };
 async function leaveMatch(m) {

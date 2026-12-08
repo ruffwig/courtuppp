@@ -18,5 +18,9 @@ window.CU_CONFIG = {
   defaultCenter: [43.6108, 3.8767],
   // Rayon (mètres) pour considérer qu'un joueur est « sur le terrain »
   courtRadius: 120,
-  supportEmail: "support@courtup.gg"
+  supportEmail: "support@courtup.gg",
+  // Appels : serveurs TURN (facultatif). Sans TURN, les appels marchent sur la plupart
+  // des réseaux (wifi, 4G/5G) ; certains réseaux d'entreprise ou d'école les bloquent.
+  // Exemple : [{ urls: "turn:turn.exemple.com:3478", username: "…", credential: "…" }]
+  turnServers: []
 };
