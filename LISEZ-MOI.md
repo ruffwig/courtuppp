@@ -1,5 +1,8 @@
 # CourtUp v8.2
 
+**Nouveautés v8.2.1**
+- **Renommage gratuit des terrains, sans IA ni clé API** : Administration → Terrains → « Renommer les terrains » → moteur « Gratuit, sans IA ». Le nom vient d'OpenStreetMap (parc, école, gymnase, quartier ou rue : « Terrain de basket du parc Montcalm », « City stade de l'école Jules Ferry »…), avec adresse, ville, type, sol et description. Pas de doublon dans une même ville. Environ 1 terrain par seconde (limite d'OpenStreetMap) : ~4 h pour toute la base, page ouverte, pause et reprise possibles. Le moteur « IA Claude » reste disponible avec une clé API.
+
 **Nouveautés v8.2**
 - **Bannière de profil** : bouton « Bannière » en haut de la couverture. Ta photo (avec réglage de la position) ou 8 bannières CourtUp (Asphalte, Coucher de soleil, Nuit urbaine, Playground, Parquet, Néon, Béton, Ma couleur).
 - **Shorts** : jusqu'à 3 minutes et 250 Mo (avant 60 s / 80 Mo), barre de progression qu'on peut faire glisser, chargement par paquets de 30 (on peut en faire défiler autant qu'on veut), la vidéo suivante se précharge.

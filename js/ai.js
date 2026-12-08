@@ -233,7 +233,7 @@ function adminAI(body) {
 function aiSetup(body) {
   body.innerHTML = `<div class="set-group" style="padding:18px">
     <div style="font-size:40px">🤖</div><h2 style="margin:8px 0 6px">Activer l'assistant IA</h2>
-    <p class="muted-sm" style="font-weight:500;line-height:1.5">L'assistant utilise Claude d'Anthropic. Crée une clé API sur console.anthropic.com puis colle-la ici. Elle reste uniquement sur cet appareil (jamais dans le code ni dans la base) et n'est utilisée que par les admins.</p>
+    <p class="muted-sm" style="font-weight:500;line-height:1.5">L'assistant utilise Claude d'Anthropic. Crée une clé API sur platform.claude.com (Settings → API keys) puis colle-la ici. Elle reste uniquement sur cet appareil (jamais dans le code ni dans la base) et n'est utilisée que par les admins.</p>
     <label class="field" style="margin-top:14px"><span>Clé API Anthropic</span><input id="ai-key" type="password" placeholder="sk-ant-…" autocomplete="off"></label>
     <label class="field"><span>Modèle</span><select id="ai-model">${AI_MODELS.map(([v, l]) => `<option value="${v}" ${v === aiModel() ? 'selected' : ''}>${l}</option>`).join('')}</select></label>
     <button class="btn btn-ball btn-block" id="ai-save">Activer</button></div>`;
@@ -315,11 +315,60 @@ async function aiSend(text) {
 const GENERIC_RE = /^\s*(city[\s-]?stade|citystade|city|terrain( de)?( de)?( basket(-?ball)?)?|terrain multi-?sports?|playground|basket(-?ball)?|plateau( sportif)?|gymnase|salle( de sport)?|panier|aire de jeux|street ?basket|[a-z]{1,5}|test\w*|\W*)\s*\d*\s*$/i;
 const isGeneric = t => !t.name || GENERIC_RE.test(t.name) || /^\d+$/.test(t.name);
 const ren = { running: false, stop: false, done: 0, total: 0, changed: 0, log: [] };
+
+/* ───── Renommage gratuit, sans IA : règles à partir d'OpenStreetMap ───── */
+const MASC = /^(parc|square|jardin|stade|gymnase|complexe|coll[eè]ge|lyc[eé]e|groupe|espace|centre|quartier|bois|domaine|plateau|parking|port|march[eé]|camping|village|hameau|lotissement|clos|mail|cours|quai|boulevard|chemin|parvis|pr[eé]|val|mont|fort|palais|foyer|club|city)\b/i;
+const FEM = /^(place|plaine|base|r[eé]sidence|cit[eé]|salle|halle|promenade|avenue|rue|all[eé]e|prairie|maison|zone|ferme|for[eê]t|colline|esplanade|coul[eé]e|route|impasse|butte|marina|plage)\b/i;
+const SELF = /^(stade|gymnase|city[\s-]?stade|playground|terrain|complexe sportif|salle (de sport|omnisports|des sports)|palais des sports|halle des sports|plateau sportif|street)/i;
+const cap = s => s.charAt(0).toUpperCase() + s.slice(1);
+function ofPlace(p) {
+  if (/^[aeiouyéèêàâîôûh]/i.test(p) && !/^h[aâ]/i.test(p)) return "de l'" + p.charAt(0).toLowerCase() + p.slice(1);
+  if (MASC.test(p)) return 'du ' + p.charAt(0).toLowerCase() + p.slice(1);
+  if (FEM.test(p)) return 'de la ' + p.charAt(0).toLowerCase() + p.slice(1);
+  return '– ' + p;
+}
+function freeProposal(t, geo, tags, used) {
+  if (!geo && !tags.name) return null;
+  geo = geo || {};
+  const indoor = tags.indoor === 'yes' || /sports_hall|sports_centre/.test(tags.building || tags.leisure || '');
+  const multi = (tags.sport || '').includes(';') || /multi/.test(tags.sport || '');
+  const kind = indoor ? 'Gymnase' : tags.covered === 'yes' ? 'Terrain couvert' : multi ? 'City stade' : 'Terrain de basket';
+  const street = (geo.road || '').replace(/^\d+\w?\s+/, '');
+  const osmName = tags.name && !GENERIC_RE.test(tags.name) ? tags.name.trim() : '';
+  const place = geo.place && !GENERIC_RE.test(geo.place) && geo.place !== street && !/^\d/.test(geo.place) ? geo.place.trim() : '';
+  let name;
+  if (osmName) name = SELF.test(osmName) ? osmName : `${kind} ${ofPlace(osmName)}`;
+  else if (place) name = SELF.test(place) ? place : `${kind} ${ofPlace(place)}`;
+  else if (geo.quartier) name = `${kind} ${ofPlace(geo.quartier)}`;
+  else if (street) name = `${kind} ${ofPlace(street)}`;
+  else if (geo.city) name = `${kind} – ${geo.city}`;
+  else return null;
+  name = cap(name.replace(/\s+/g, ' ')).slice(0, 70);
+  // pas deux terrains du même nom dans la même ville
+  const key = (name + '|' + (geo.city || '')).toLowerCase();
+  const k2 = n => (n + '|' + (geo.city || '')).toLowerCase();
+  if (used.has(key)) { const extra = street && !name.toLowerCase().includes(street.toLowerCase()) ? street : geo.quartier || ''; if (extra) name = `${name} (${extra})`.slice(0, 70); }
+  if (used.has(k2(name))) { let i = 2; while (used.has(k2(`${name} ${i}`))) i++; name = `${name} ${i}`; }
+  used.add(k2(name));
+  const type = indoor ? 'Intérieur' : tags.covered === 'yes' ? 'Couvert' : tags.hoops === '1' ? 'Demi-terrain' : 'Extérieur';
+  const sol = { asphalt: 'Bitume', concrete: 'Béton', wood: 'Parquet', tartan: 'Sol synthétique', acrylic: 'Sol synthétique', rubber: 'Sol synthétique', artificial_turf: 'Sol synthétique', gravel: 'Gravier', paving_stones: 'Béton' }[tags.surface] || '';
+  const bits = [`${type === 'Intérieur' ? 'Terrain intérieur' : type === 'Couvert' ? 'Terrain couvert' : type === 'Demi-terrain' ? 'Demi-terrain' : 'Terrain extérieur'}${sol ? ' en ' + sol.toLowerCase() : ''}`];
+  if (+tags.hoops > 0) bits.push(`${tags.hoops} panier${+tags.hoops > 1 ? 's' : ''}`);
+  if (tags.lit === 'yes') bits.push('éclairé le soir');
+  if (tags.access === 'private' || tags.access === 'customers') bits.push('accès restreint');
+  const low = name.toLowerCase();
+  const near = [place && !low.includes(place.toLowerCase()) ? place : '', geo.quartier && !low.includes(geo.quartier.toLowerCase()) ? 'quartier ' + geo.quartier : ''].filter(Boolean).join(', ');
+  const description = bits.join(', ') + '.' + (near ? ` Près de : ${near}.` : '');
+  const address = [geo.road, [geo.postcode, geo.city].filter(Boolean).join(' ')].filter(Boolean).join(', ');
+  return { id: t.id, name, address, city: geo.city || '', type, sol, description, confidence: osmName || place ? .8 : .5 };
+}
 function openRenamer() {
-  if (!aiKey()) { toast("Active d'abord l'assistant IA avec ta clé API", '🔑', 'err'); go('admin'); return A.adminTab($('#admin-tabs [data-tab="ai"]')); }
+  const hasKey = !!aiKey();
   const sh = sheet({
-    title: 'Renommer les terrains avec l\'IA', full: true,
-    body: `<p class="muted-sm" style="font-weight:500;line-height:1.5;margin-bottom:14px">L'IA cherche le vrai nom de chaque terrain (parc, école, quartier, rue…), puis complète l'adresse, la ville, le sol et une description. Les anciens noms sont gardés dans « originalName ».</p>
+    title: 'Renommer les terrains', full: true,
+    body: `<p class="muted-sm" style="font-weight:500;line-height:1.5;margin-bottom:14px">Cherche le vrai nom de chaque terrain (parc, école, quartier, rue…) et complète l'adresse, la ville, le type, le sol et une description. Les anciens noms sont gardés dans « originalName ».</p>
+      <div class="step-label">Moteur</div>
+      <div class="choice-grid c2" id="rn-engine"><button class="choice ${hasKey ? '' : 'on'}" data-v="free"><span>🆓</span>Gratuit, sans IA<br><small style="font-weight:500;color:var(--muted)">Noms tirés d'OpenStreetMap</small></button><button class="choice ${hasKey ? 'on' : ''}" data-v="claude"><span>🤖</span>IA Claude<br><small style="font-weight:500;color:var(--muted)">${hasKey ? 'Noms plus naturels, payant' : 'Clé API nécessaire'}</small></button></div>
       <div class="step-label">Quels terrains ?</div>
       <div class="choice-grid c2" id="rn-scope"><button class="choice on" data-v="view"><span>🗺️</span>Zone visible sur la carte</button><button class="choice" data-v="me"><span>📍</span>Autour de moi (10 km)</button><button class="choice" data-v="city"><span>🏙️</span>Une ville…</button><button class="choice" data-v="all"><span>🇫🇷</span>Toute la base</button></div>
       <label class="field hidden" id="rn-city-w"><span>Ville</span><input id="rn-city" placeholder="Paris, Lyon, Cholet…"></label>
@@ -327,7 +376,7 @@ function openRenamer() {
       <div class="choice-grid c2" id="rn-filter"><button class="choice on" data-v="generic"><span>🏷️</span>Seulement les noms génériques</button><button class="choice" data-v="any"><span>✏️</span>Tous (y compris corrects)</button></div>
       <div class="step-label">Mode</div>
       <div class="choice-grid c2" id="rn-mode"><button class="choice on" data-v="preview"><span>👀</span>Aperçu : je valide chaque lot</button><button class="choice" data-v="auto"><span>⚡</span>Automatique</button></div>
-      <label class="field"><span>Modèle</span><select id="rn-model"><option value="claude-haiku-5-5">Claude Haiku 5.5 — économique, conseillé pour la masse</option><option value="claude-sonnet-5-5">Claude Sonnet 5.5 — plus précis</option></select></label>
+      <label class="field ${hasKey ? '' : 'hidden'}" id="rn-model-w"><span>Modèle</span><select id="rn-model"><option value="claude-haiku-5-5">Claude Haiku 5.5 — économique, conseillé pour la masse</option><option value="claude-sonnet-5-5">Claude Sonnet 5.5 — plus précis</option></select></label>
       <div class="ren-stats" id="rn-stats">${ren.running ? '' : 'Prêt.'}</div>
       <div class="progress"><i id="rn-prog"></i></div>
       <div id="rn-preview"></div>
@@ -335,17 +384,20 @@ function openRenamer() {
     foot: `<button class="btn btn-ghost" id="rn-stop" style="flex:0 0 auto" disabled><i class="fa-solid fa-pause"></i> Pause</button><button class="btn btn-ball" id="rn-go"><i class="fa-solid fa-wand-magic-sparkles"></i> Lancer</button>`
   });
   const val = id => $('#' + id + ' .choice.on', sh.el).dataset.v;
-  sh.el.addEventListener('click', e => { const c = e.target.closest('.choice'); if (!c) return; $$('.choice', c.parentElement).forEach(x => x.classList.toggle('on', x === c)); $('#rn-city-w', sh.el).classList.toggle('hidden', val('rn-scope') !== 'city'); });
+  sh.el.addEventListener('click', e => { const c = e.target.closest('.choice'); if (!c) return; $$('.choice', c.parentElement).forEach(x => x.classList.toggle('on', x === c)); $('#rn-city-w', sh.el).classList.toggle('hidden', val('rn-scope') !== 'city'); $('#rn-model-w', sh.el).classList.toggle('hidden', val('rn-engine') !== 'claude'); });
   $('#rn-stop', sh.el).addEventListener('click', () => { ren.stop = true; $('#rn-stats', sh.el).textContent = 'Pause demandée, fin du lot en cours…'; });
   $('#rn-go', sh.el).addEventListener('click', async e => {
     const btn = e.currentTarget;
     if (ren.running) return;
-    const scope = val('rn-scope'), filter = val('rn-filter'), mode = val('rn-mode'), model = $('#rn-model', sh.el).value;
-    if (scope === 'all' && !await confirmBox('Traiter toute la base ?', 'Environ 15 000 terrains. Avec Haiku, compte quelques dollars de crédit API et plusieurs heures (adresse vérifiée à raison d\'un terrain par seconde). Tu peux mettre en pause et reprendre plus tard : la progression est gardée.', 'Lancer', false)) return;
+    const scope = val('rn-scope'), filter = val('rn-filter'), mode = val('rn-mode'), model = $('#rn-model', sh.el).value, engine = val('rn-engine');
+    if (engine === 'claude' && !aiKey()) { toast("Ajoute d'abord ta clé API dans l'onglet Assistant IA, ou choisis le mode gratuit", '🔑', 'err'); return; }
+    if (scope === 'all' && !await confirmBox('Traiter toute la base ?', engine === 'free'
+      ? 'Environ 15 000 terrains, gratuitement. L\'adresse est vérifiée à raison d\'un terrain par seconde : compte environ 4 heures pour toute la base, en laissant cette page ouverte. Tu peux mettre en pause et reprendre plus tard : la progression est gardée.'
+      : 'Environ 15 000 terrains. Avec Haiku, compte quelques dollars de crédit API et plusieurs heures (adresse vérifiée à raison d\'un terrain par seconde). Tu peux mettre en pause et reprendre plus tard : la progression est gardée.', 'Lancer', false)) return;
     let city = null;
     if (scope === 'city') { const q = $('#rn-city', sh.el).value.trim(); if (!q) return toast('Indique une ville', '🏙️'); city = await runTool('geocode_city', { query: q }); if (city.erreur) return toast('Ville introuvable', '⚠️', 'err'); }
     btn.disabled = true; $('#rn-stop', sh.el).disabled = false;
-    try { await runRenamer({ scope, filter, mode, model, city, sh }); } catch (err) { toast(err.message, '⚠️', 'err'); }
+    try { await runRenamer({ scope, filter, mode, model, city, sh, engine }); } catch (err) { toast(err.message, '⚠️', 'err'); }
     btn.disabled = false; $('#rn-stop', sh.el).disabled = true;
   });
 }
@@ -372,7 +424,11 @@ async function* courtsForScope(scope, city) {
   await loadCourtsAround(c.lat, c.lng, km / 111 + 0.01);
   yield { list: S.courts.filter(t => distM(t.lat, t.lng, c.lat, c.lng) <= km * 1000), next: () => {} };
 }
-async function runRenamer({ scope, filter, mode, model, city, sh }) {
+async function runRenamer({ scope, filter, mode, model, city, sh, engine = 'claude' }) {
+  // noms déjà pris (terrains connus) pour éviter les doublons dans une même ville
+  const used = new Set([...courtMap.values()].filter(t => t.name && !isGeneric(t)).map(t => (t.name + '|' + (t.city || '')).toLowerCase()));
+  // empêche l'écran de se mettre en veille pendant un long renommage
+  let wake = null; try { wake = await navigator.wakeLock.request('screen'); } catch (e) {}
   Object.assign(ren, { running: true, stop: false, done: 0, changed: 0, total: 0 });
   const stats = () => { const st = $('#rn-stats', sh.el); if (st) st.innerHTML = `<b>${ren.done}</b> terrains analysés · <b>${ren.changed}</b> renommés${ren.total ? ' · ' + ren.total + ' à traiter dans cette zone' : ''}`; const p = $('#rn-prog', sh.el); if (p && ren.total) p.style.width = Math.min(100, ren.done / ren.total * 100) + '%'; };
   const log = t => { const l = $('#rn-log', sh.el); if (l) l.insertAdjacentHTML('afterbegin', `<div class="ai-tool done"><i class="fa-solid fa-check"></i><span>${t}</span></div>`); };
@@ -388,9 +444,13 @@ async function runRenamer({ scope, filter, mode, model, city, sh }) {
           let geo = null;
           try { geo = await nominatimReverse(t.lat, t.lng); } catch (e) {}
           let tags = {}; try { tags = typeof t.osmTags === 'string' ? JSON.parse(t.osmTags) : (t.osmTags || {}); } catch (e) {}
-          ctx.push({ id: t.id, nom_actuel: t.name || '', lat: t.lat, lng: t.lng, osm: tags, lieu: geo && geo.place, categorie_lieu: geo && geo.category, rue: geo && geo.road, quartier: geo && geo.quartier, code_postal: geo && geo.postcode, ville: geo && geo.city, type_actuel: t.type, sol_actuel: t.sol });
+          ctx.push({ geo, id: t.id, nom_actuel: t.name || '', lat: t.lat, lng: t.lng, osm: tags, lieu: geo && geo.place, categorie_lieu: geo && geo.category, rue: geo && geo.road, quartier: geo && geo.quartier, code_postal: geo && geo.postcode, ville: geo && geo.city, type_actuel: t.type, sol_actuel: t.sol });
           if (ren.stop) break;
         }
+        let props = [];
+        if (engine === 'free') {
+          props = ctx.map(c => freeProposal(courtMap.get(c.id) || { id: c.id }, c.geo, c.osm || {}, used)).filter(Boolean);
+        } else {
         const res = await claude({
           model, max_tokens: 3000,
           system: `Tu nommes des terrains de basket de rue en France pour l'app CourtUp. Pour chaque terrain, à partir des tags OpenStreetMap et du lieu réel autour (parc, école, gymnase, quartier, rue, ville), propose :
@@ -402,11 +462,11 @@ async function runRenamer({ scope, filter, mode, model, city, sh }) {
 - description : une phrase utile (accès, éclairage si lit=yes, nombre de paniers si hoops connu, environnement)
 - confidence : 0 à 1
 Réponds UNIQUEMENT par un tableau JSON [{"id","name","address","city","type","sol","description","confidence"}].`,
-          messages: [{ role: 'user', content: JSON.stringify(ctx) }]
+          messages: [{ role: 'user', content: JSON.stringify(ctx.map(({ geo, ...r }) => r)) }]
         });
         const txt = (res.content.find(b => b.type === 'text') || {}).text || '[]';
-        let props = [];
         try { props = JSON.parse(txt.slice(txt.indexOf('['), txt.lastIndexOf(']') + 1)); } catch (e) { console.warn('JSON IA', txt); }
+        }
         props = props.filter(p => p && p.id && p.name && batch.some(t => t.id === p.id));
         if (mode === 'preview' && props.length) {
           const ok = await previewBatch(sh, props);
@@ -415,7 +475,7 @@ Réponds UNIQUEMENT par un tableau JSON [{"id","name","address","city","type","s
         const writes = db.batch(); let n = 0;
         props.forEach(p => {
           const t = courtMap.get(p.id); if (!t) return;
-          const upd = { name: String(p.name).slice(0, 70), aiRenamedAt: TS(), originalName: t.originalName || t.name || '' };
+          const upd = { name: String(p.name).slice(0, 70), aiRenamedAt: TS(), renamedBy: engine === 'free' ? 'osm' : 'ia', originalName: t.originalName || t.name || '' };
           ['address', 'city', 'description'].forEach(k => { if (p[k]) upd[k] = String(p[k]).slice(0, 300); });
           if (COURT_OPTS.type.includes(p.type)) upd.type = p.type;
           if (COURT_OPTS.sol.includes(p.sol)) upd.sol = p.sol;
@@ -429,9 +489,9 @@ Réponds UNIQUEMENT par un tableau JSON [{"id","name","address","city","type","s
       }
       if (!ren.stop) next();
     }
-    if (ren.changed) logAction(`IA : ${ren.changed} terrains renommés`, '🤖');
+    if (ren.changed) logAction(`${engine === 'free' ? 'OpenStreetMap' : 'IA'} : ${ren.changed} terrains renommés`, engine === 'free' ? '🗺️' : '🤖');
     toast(ren.stop ? 'Renommage en pause' : `Terminé : ${ren.changed} terrains renommés`, '✨');
-  } finally { ren.running = false; ren.stop = false; stats(); }
+  } finally { ren.running = false; ren.stop = false; stats(); try { wake && wake.release(); } catch (e) {} }
 }
 function previewBatch(sh, props) {
   return new Promise(resolve => {

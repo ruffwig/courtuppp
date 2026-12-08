@@ -171,7 +171,7 @@ A.adminReject = async el => {
 async function adminCourts(body) {
   body.innerHTML = `<label class="search-field sf-pad"><i class="fa-solid fa-magnifying-glass"></i><input id="adm-court-q" placeholder="Nom du terrain (début du nom)"></label>
     <p class="muted-sm" style="padding:0 16px 10px">Sans recherche : les 40 derniers terrains ajoutés (hors import OpenStreetMap). Pour un terrain précis, ouvre-le aussi depuis la carte.</p>
-    <div style="padding:0 16px 12px"><button class="btn btn-ball btn-sm" data-act="openRenamer"><i class="fa-solid fa-wand-magic-sparkles"></i> Renommer les terrains avec l'IA</button></div><div id="adm-courts"><div class="skeleton"></div></div>`;
+    <div style="padding:0 16px 12px"><button class="btn btn-ball btn-sm" data-act="openRenamer"><i class="fa-solid fa-wand-magic-sparkles"></i> Renommer les terrains</button></div><div id="adm-courts"><div class="skeleton"></div></div>`;
   let recent = [];
   try {
     const s = await db.collection('terrains').orderBy('createdAt', 'desc').limit(120).get();
