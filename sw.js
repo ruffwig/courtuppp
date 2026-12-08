@@ -2,7 +2,7 @@
    - Pages et code : réseau d'abord (mises à jour immédiates), cache en secours hors ligne
    - Bibliothèques (Firebase, Leaflet, polices, icônes) : cache d'abord
    - Jamais en cache : tuiles de carte, données Firebase, API */
-const VERSION = 'courtup-v7.0.1';
+const VERSION = 'courtup-v7.0.2';
 const LIBS = VERSION + '-libs';
 const SHELL = [
   './', './index.html', './css/style.css', './manifest.json',
@@ -23,10 +23,10 @@ self.addEventListener('fetch', e => {
   if (req.method !== 'GET') return;
   const url = new URL(req.url);
   if (url.origin === self.location.origin) {
-    e.respondWith(fetch(req).then(res => {
+    e.respondWith(fetch(req, { cache: 'no-cache' }).then(res => {
       if (res.ok) { const copy = res.clone(); caches.open(VERSION).then(c => c.put(req, copy)); }
       return res;
-    }).catch(() => caches.match(req).then(r => r || caches.match('./index.html'))));
+    }).catch(() => caches.match(req, { ignoreSearch: true }).then(r => r || caches.match('./index.html'))));
     return;
   }
   if (LIB_RE.test(req.url)) {

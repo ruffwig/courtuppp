@@ -102,7 +102,7 @@ function loadFeed() {
   if (!el.children.length) el.innerHTML = '<div class="skeleton"></div><div class="skeleton"></div>';
   const nodes = feedNodes;
   feedUnsub = db.collection('feed').orderBy('createdAt', 'desc').limit(feedLimit).onSnapshot(snap => {
-    if (el.querySelector('.skeleton')) el.innerHTML = '';
+    if (el.querySelector('.skeleton')) { el.innerHTML = ''; try { performance.mark('cu-feed'); } catch (e) {} }
     snap.docChanges().forEach(ch => {
       const id = ch.doc.id; const p = ch.doc.data({ serverTimestamps: 'estimate' });
       postCache[id] = p;

@@ -6,6 +6,7 @@ function startApp() {
   if (appStarted) return; appStarted = true;
   $('#auth').classList.add('hidden');
   $('#app').classList.remove('hidden');
+  try { performance.mark('cu-app-visible'); } catch (e) {}
   renderTopbar('home');
   renderStories();
 
