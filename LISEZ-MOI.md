@@ -1,3 +1,12 @@
+# CourtUp v11.2
+
+**Nouveautés v11.2 — intro refaite, plus fluide et plus travaillée**
+- **Fluidité** : l'animation tourne maintenant dans un fil séparé (worker + OffscreenCanvas). Le chargement de l'app (Firebase, accueil, carte) ne peut plus la faire saccader. Le mouvement est calculé à partir du temps exact : pas d'à-coups, même si une image saute. Sur un appareil qui peine, la définition baisse toute seule plutôt que la fluidité.
+- **Mise en scène** : les projecteurs de l'arène s'allument en deux « clacs », l'hypercube 4D se dessine arête par arête, le ballon tombe dans le faisceau (poussière qui flotte dans la lumière), s'étire en chute et s'écrase à l'impact avec étincelles, onde de choc et légère secousse de caméra, pendant un lent travelling circulaire.
+- **Logo synchronisé** avec le premier impact : flash de lumière, lettres qui arrivent avec un effet ressort, slogan qui se resserre.
+- **Sortie** : la caméra plonge dans le ballon, puis l'app apparaît en fondu enchaîné (léger zoom arrière, barres et contenu en cascade).
+- **Qualité d'image** : contour du ballon lissé (anticrénelage), vraies coutures courbes, noirs plus profonds, cadrage adapté au téléphone et aux écrans larges.
+
 # CourtUp v11.1
 
 **Nouveautés v11.1 — intro 3D et animations**
