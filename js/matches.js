@@ -22,7 +22,7 @@ function listenMatches() {
     matches = snap.docs.map(d => ({ id: d.id, ...d.data({ serverTimestamps: 'estimate' }) }));
     if (!first) { const fresh = matches.filter(m => !prevIds.has(m.id) && m.creatorId !== S.uid).length; if (fresh) setNavBadge('matches', fresh); }
     first = false;
-    renderMatches(); renderMapMatches();
+    renderMatches(); renderMapMatches(); checkReminders();
   }, err => { $('#matches').innerHTML = `<div class="empty"><b>Matchs indisponibles</b>${esc(err.message)}</div>`; });
   S.unsubs.push(() => matchesUnsub && matchesUnsub());
 }
@@ -43,7 +43,7 @@ function matchHTML(m) {
     <div class="match-foot">
       <div class="stack">${ids.slice(0, 5).map((id, i) => avatar(names[i] || '?', (S.playersById[id] || {}).avatarUrl, id)).join('')}</div>
       <div class="slots">${ids.length}/${max} joueurs${full ? ', complet' : ''}<div class="slots-bar"><i style="width:${pct}%"></i></div></div>
-      ${joined ? `<span class="tag tag-green"><i class="fa-solid fa-check"></i> Inscrit</span>` : full ? '' : `<button class="btn btn-ball btn-xs" data-act="joinMatch" data-id="${m.id}">Rejoindre</button>`}
+      ${joined ? `<span class="tag tag-green"><i class="fa-solid fa-check"></i> Inscrit</span>` : (m.waitIds || []).includes(S.uid) ? `<span class="tag tag-yellow"><i class="fa-solid fa-hourglass-half"></i> En attente</span>` : full ? `<button class="btn btn-ghost btn-xs" data-act="waitMatch" data-id="${m.id}">Liste d'attente</button>` : `<button class="btn btn-ball btn-xs" data-act="joinMatch" data-id="${m.id}">Rejoindre</button>`}
     </div></article>`;
 }
 function renderMatches() {
@@ -110,12 +110,58 @@ A.joinMatch = async el => {
     toast('Tu es inscrit !', '🏀'); addXP(10, 'Match rejoint'); track('match');
   } catch (e) { btnBusy(el, false); toastErr(e.message || 'Inscription impossible', e); }
 };
+/* Liste d'attente : quand le match est complet, on prend la première place libérée */
+A.waitMatch = async el => {
+  if (!requireAccount('rejoindre un match')) return;
+  const m = matches.find(x => x.id === el.dataset.id); if (!m) return;
+  try {
+    await db.collection('matches').doc(m.id).update({ waitIds: FV.arrayUnion(S.uid), waitNames: FV.arrayUnion(S.name) });
+    const pos = (m.waitIds || []).filter(x => x !== S.uid).length + 1;
+    toast(`Tu es ${pos}ᵉ sur la liste d'attente : on te prévient dès qu'une place se libère`, '⏳');
+  } catch (e) { toastErr('Action impossible', e); }
+};
+async function unwaitMatch(m) {
+  try { await db.collection('matches').doc(m.id).update({ waitIds: FV.arrayRemove(S.uid), waitNames: FV.arrayRemove(S.name) }); toast("Tu as quitté la liste d'attente", '👋'); }
+  catch (e) { toastErr('Action impossible', e); }
+}
+/* Rappels : bandeau sur l'accueil et notification 1 h avant un match où je suis inscrit */
+const reminded = new Set(lsGet('cu_remind', []));
+function myNextMatch() {
+  const now = Date.now();
+  return matches.filter(m => (m.playerIds || []).includes(S.uid) || m.creatorId === S.uid)
+    .map(m => [m, matchWhen(m)]).filter(([, w]) => w && w.getTime() > now - 30 * 60000 && w.getTime() - now < 24 * 3600e3)
+    .sort((a, b) => a[1] - b[1])[0] || null;
+}
+window.myNextMatch = myNextMatch;
+function checkReminders() {
+  const nx = myNextMatch(); if (!nx) return;
+  const [m, w] = nx, mins = Math.round((w - Date.now()) / 60000);
+  if (mins <= 60 && mins > -15 && !reminded.has(m.id)) {
+    reminded.add(m.id); lsSet('cu_remind', [...reminded].slice(-50));
+    const body = mins > 0 ? `« ${m.title || 'Ton match'} » commence dans ${mins} min · ${m.loc || ''}` : `« ${m.title || 'Ton match'} » commence maintenant !`;
+    toast(body, '⏰');
+    if (document.hidden && 'Notification' in window && Notification.permission === 'granted') { try { new Notification('Rappel de match', { body, tag: 'match-' + m.id, icon: './icons/icon-192.png' }); } catch (e) {} }
+  }
+  if (typeof renderHub === 'function' && S.view === 'home') renderHub();
+}
+setInterval(checkReminders, 60000);
 async function leaveMatch(m) {
   if (!await confirmBox('Te désinscrire ?', `Tu quittes « ${m.title || 'ce match'} ».`, 'Me désinscrire')) return;
   try {
-    await db.collection('matches').doc(m.id).update({ playerIds: FV.arrayRemove(S.uid), playerNames: FV.arrayRemove(S.name) });
+    let promoted = null;
+    await db.runTransaction(async tx => {
+      const ref = db.collection('matches').doc(m.id); const d = await tx.get(ref); if (!d.exists) return;
+      const v = d.data(), wait = v.waitIds || [], wn = v.waitNames || [];
+      const upd = { playerIds: (v.playerIds || []).filter(x => x !== S.uid), playerNames: (v.playerNames || []).filter((x, i) => (v.playerIds || [])[i] !== S.uid && x !== S.name) };
+      if (wait.length) { promoted = { id: wait[0], name: wn[0] || 'Joueur' }; upd.playerIds.push(promoted.id); upd.playerNames.push(promoted.name); upd.waitIds = wait.slice(1); upd.waitNames = wn.slice(1); }
+      tx.update(ref, upd);
+    });
     db.collection('userStats').doc(S.uid).set({ games: FV.increment(-1) }, { merge: true }).catch(() => {});
-    const left = (m.playerIds || []).filter(id => id !== S.uid).length;
+    if (promoted) {
+      notify(promoted.id, { type: 'match', matchId: m.id, matchTitle: m.title || 'Match', title: 'Une place s\'est libérée !', body: `Tu passes de la liste d'attente à inscrit pour « ${m.title || 'le match'} ».` });
+      matchSystemMsg(m.id, `✅ ${promoted.name} passe de la liste d'attente au match`);
+    }
+    const left = (m.playerIds || []).filter(id => id !== S.uid).length + (promoted ? 1 : 0);
     const max = m.max || MAX_BY_FORMAT[matchFormat(m)] || 10;
     notifyMatch(m, { type: 'match_leave', title: 'Un joueur a quitté le match', body: `${S.name} s'est désinscrit de « ${m.title || 'ton match'} ». Il reste ${left}/${max} joueurs.` }, true);
     matchSystemMsg(m.id, `👋 ${S.name} a quitté le match (${left}/${max})`);
@@ -134,12 +180,14 @@ A.openMatch = (el, e) => {
       <div class="spec" style="margin-top:12px;display:flex;align-items:center;gap:10px"><i class="fa-solid fa-location-dot" style="color:var(--ball)"></i><div style="flex:1"><small>Lieu</small><b>${esc(m.loc || 'À confirmer')}</b></div>${m.courtId ? `<button class="btn btn-ghost btn-xs" data-m="court">Voir</button>` : ''}</div>
       ${m.notes ? `<p style="margin-top:12px;white-space:pre-wrap">${esc(m.notes)}</p>` : ''}
       <h3 style="margin:18px 0 6px">Joueurs (${ids.length}/${max})</h3>
+      ${(m.waitIds || []).length ? `<p class="muted-sm" style="margin:-2px 0 8px">${plural(m.waitIds.length, 'joueur')} en liste d'attente${(m.waitIds || []).includes(S.uid) ? ` · tu es ${m.waitIds.indexOf(S.uid) + 1}ᵉ` : ''}</p>` : ''}
       <div style="margin:0 -18px">${ids.map((id, i) => `<div class="row" data-act="openProfile" data-id="${esc(id)}">${avatar(names[i], (S.playersById[id] || {}).avatarUrl, id)}<div class="row-main"><b>${esc(names[i] || (S.playersById[id] || {}).name || 'Joueur')}</b><small>${id === m.creatorId ? 'Organisateur' : 'Inscrit'}</small></div></div>`).join('')}</div>`,
     foot: `${joined || mine ? `<button class="btn btn-ghost" data-m="chat"><i class="fa-solid fa-comments"></i> Discussion</button>` : ''}
       ${mine || S.isAdmin ? `<button class="btn btn-danger" data-m="delete" style="flex:0 0 auto"><i class="fa-solid fa-trash"></i></button>` : ''}
       ${joined && !mine ? `<button class="btn btn-ghost" data-m="leave">Me désinscrire</button>` : ''}
       ${joined || mine ? `<button class="btn btn-ghost" data-m="mute" style="flex:0 0 auto" aria-label="Notifications du match"><i class="fa-solid ${(m.mutedBy || []).includes(S.uid) ? 'fa-bell-slash' : 'fa-bell'}"></i></button>` : ''}
       ${!joined && ids.length < max ? `<button class="btn btn-ball" data-m="join">Rejoindre</button>` : ''}
+      ${!joined && !mine && ids.length >= max ? ((m.waitIds || []).includes(S.uid) ? `<button class="btn btn-ghost" data-m="unwait">Quitter la liste d'attente</button>` : `<button class="btn btn-ball" data-m="wait"><i class="fa-solid fa-hourglass-half"></i> Liste d'attente</button>`) : ''}
       <button class="btn btn-ghost" data-m="share" style="flex:0 0 auto" aria-label="Partager"><i class="fa-regular fa-paper-plane"></i></button>`
   });
   sh.el.addEventListener('click', async ev => {
@@ -147,6 +195,8 @@ A.openMatch = (el, e) => {
     const k = b.dataset.m;
     if (k === 'join') { sh.close(); A.joinMatch({ dataset: { id: m.id }, innerHTML: '', disabled: false }); }
     if (k === 'leave') { sh.close(); leaveMatch(m); }
+    if (k === 'wait') { sh.close(); A.waitMatch({ dataset: { id: m.id } }); }
+    if (k === 'unwait') { sh.close(); unwaitMatch(m); }
     if (k === 'chat') { sh.close(); openCourtChat('match_' + m.id, m.title || 'Match', true); }
     if (k === 'mute') toggleMatchMute(m);
     if (k === 'court') { sh.close(); openCourtById(m.courtId); }

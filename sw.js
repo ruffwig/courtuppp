@@ -2,12 +2,12 @@
    - Pages et code : réseau d'abord (mises à jour immédiates), cache en secours hors ligne
    - Bibliothèques (Firebase, Leaflet, polices, icônes) : cache d'abord
    - Jamais en cache : tuiles de carte, données Firebase, API */
-const VERSION = 'courtup-v9.0.0';
+const VERSION = 'courtup-v9.1.0';
 const LIBS = VERSION + '-libs';
 const SHELL = [
   './', './index.html', './css/style.css', './css/glass.css', './manifest.json',
   './js/config.js', './js/core.js', './js/auth.js', './js/feed.js', './js/map.js', './js/matches.js',
-  './js/messages.js', './js/profile.js', './js/notifs.js', './js/admin.js', './js/hub.js', './js/beats.js', './js/moderation.js', './js/calls.js', './js/ai.js', './js/app.js',
+  './js/messages.js', './js/profile.js', './js/notifs.js', './js/hub.js', './js/calls.js', './js/app.js', './js/onboard.js',
   './icons/icon.svg', './icons/icon-192.png', './icons/court-default.jpg'
 ];
 self.addEventListener('install', e => {

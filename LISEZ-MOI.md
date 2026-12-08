@@ -1,4 +1,15 @@
-# CourtUp v9
+# CourtUp v9.1
+
+**Nouveautés v9.1**
+- **Premier lancement** : présentation en 4 étapes (ville avec suggestions ou « Me localiser », poste et niveau, terrains favoris autour de soi, notifications et installation). Réglages → « Refaire la présentation ».
+- **État des terrains** : dans la fiche d'un terrain, « Signaler un problème » (panier cassé, filet manquant, éclairage en panne, sol abîmé, fermé, sale). Les autres joueurs voient l'alerte, peuvent la confirmer (« Toujours vrai ») ou la clore (« Réparé »). Les admins reçoivent un signalement.
+- **Filtres combinables** sur la carte : type, sol, éclairé, joueurs présents, bien notés, favoris ; nombre de terrains affiché en direct, filtres mémorisés.
+- **Matchs** : liste d'attente quand c'est complet, avec passage automatique du premier en attente dès qu'une place se libère (il est prévenu) ; rappel 1 h avant le match et bandeau « Dans 40 min » sur l'accueil.
+- **Installer l'app** : carte sur l'accueil (Android/ordinateur : installation directe ; iPhone : les 3 gestes à faire dans Safari) et ligne dans les Réglages.
+- **Vibrations** légères au toucher (Android, désactivables).
+- **Démarrage plus léger** : les modules admin, IA, musique et modération ne sont téléchargés que lorsqu'on en a besoin (≈ 125 Ko en moins pour un joueur).
+- **Admin → Terrains → « Nettoyer la base »** : repère les terrains de test (« fvdsvf »…) et les doublons à moins de 25 m, suppression en un clic.
+- ⚠️ **Republier `firestore.rules`** dans la console Firebase (état des terrains et liste d'attente).
 
 **Nouveautés v9 — nouvelle interface « verre »**
 - Style minimaliste inspiré d'Apple : police système (SF sur iPhone/Mac), graisses plus légères, fond noir ou gris clair avec de douces lueurs de couleur.

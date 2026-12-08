@@ -64,6 +64,16 @@ service cloud.firestore {
       allow create: if active() && request.resource.data.addedBy == me() && request.resource.data.status == 'pending';
       allow update, delete: if isAdmin();
     }
+    // État des terrains signalé par les joueurs
+    match /courtIssues/{id} {
+      allow read: if signedIn();
+      allow create: if active() && request.resource.data.by == me() && request.resource.data.resolved == false
+        && request.resource.data.type in ['hoop', 'net', 'light', 'floor', 'closed', 'dirty', 'other'];
+      allow update: if isAdmin()
+        || (active() && onlyChanged(['confirms']) && request.resource.data.confirms.toSet().difference(resource.data.confirms.toSet()).hasOnly([me()]))
+        || (active() && onlyChanged(['resolved', 'fixedBy', 'fixedByName', 'fixedAt']) && request.resource.data.resolved == true && request.resource.data.fixedBy == me());
+      allow delete: if isAdmin() || (signedIn() && resource.data.by == me());
+    }
     match /checkins/{id} {
       allow read: if signedIn();
       allow create: if active() && request.resource.data.userId == me();
@@ -76,6 +86,8 @@ service cloud.firestore {
       allow create: if active() && request.resource.data.creatorId == me();
       allow update: if isAdmin() || (signedIn() && resource.data.creatorId == me())
         || (active() && onlyChanged(['playerIds', 'playerNames']))
+        || (active() && onlyChanged(['waitIds', 'waitNames']))
+        || (active() && onlyChanged(['playerIds', 'playerNames', 'waitIds', 'waitNames']))
         || (active() && onlyChanged(['mutedBy'])
             && request.resource.data.mutedBy.toSet().difference(resource.data.get('mutedBy', []).toSet())
               .union(resource.data.get('mutedBy', []).toSet().difference(request.resource.data.mutedBy.toSet())).hasOnly([me()]));

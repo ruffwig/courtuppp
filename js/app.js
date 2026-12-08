@@ -20,7 +20,7 @@ function startApp() {
   listenCalls();
   renderHub(); loadHubWeather();
   loadFeed();
-  listenAdmin();
+  startAdmin();
 
   if (!S.isGuest) {
     setInterval(() => { if (!document.hidden) publishPresence(); }, 3 * 60 * 1000);

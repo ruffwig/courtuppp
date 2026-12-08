@@ -129,12 +129,20 @@ function pinIcon(t) {
     html: `<div class="pin ${live ? 'live' : ''} ${selectedCourt === t.id ? 'sel' : ''}">${PIN_SVG}${live ? `<span class="pin-live">${playersAt(t).length}</span>` : r.n ? `<span class="pin-rate"><i class="fa-solid fa-star"></i>${r.avg.toFixed(1).replace('.', ',')}</span>` : ''}</div>`
   });
 }
+/* Filtres combinables : type, sol, éclairé, joueurs présents, mieux notés, favoris (mémorisés) */
+let mapF = Object.assign({ type: 'all', sol: [], lit: false, live: false, top: false, fav: false }, lsGet('cu_mapf', {}));
+const courtLit = t => { try { const g = typeof t.osmTags === 'string' ? JSON.parse(t.osmTags) : t.osmTags || {}; if (g.lit === 'yes') return true; } catch (e) {} return /éclair/i.test((t.description || '') + ' ' + (t.eclairage || '')); };
+const nFilters = () => (mapF.type !== 'all') + mapF.sol.length + mapF.lit + mapF.live + mapF.top + mapF.fav;
 function filteredCourts() {
+  const fav = new Set((S.me && S.me.savedCourts) || []);
   return S.courts.filter(t => {
-    if (mapFilter === 'all') return true;
-    if (mapFilter === 'live') return playersAt(t).length > 0;
-    if (mapFilter === 'top') return courtRating(t).avg >= 4;
-    return t.type === mapFilter;
+    if (mapF.type !== 'all' && t.type !== mapF.type) return false;
+    if (mapF.sol.length && !mapF.sol.includes(t.sol)) return false;
+    if (mapF.lit && !courtLit(t)) return false;
+    if (mapF.live && !playersAt(t).length) return false;
+    if (mapF.top && courtRating(t).avg < 4) return false;
+    if (mapF.fav && !fav.has(t.id)) return false;
+    return true;
   });
 }
 let zoomHintShown = false;
@@ -165,16 +173,34 @@ function onMapMove() {
 }
 const FILTER_LABELS = { all: 'Tous', 'Extérieur': 'Extérieur', 'Couvert': 'Couvert', 'Intérieur': 'Intérieur', 'Demi-terrain': 'Demi-terrain', live: 'Joueurs présents', top: 'Mieux notés (4★ et +)' };
 A.mapFilters = () => {
-  const sh = sheet({ title: 'Filtrer les terrains', body: `<div class="chips" style="flex-wrap:wrap">${Object.entries(FILTER_LABELS).map(([k, l]) => `<button class="chip ${mapFilter === k ? 'active' : ''}" data-f="${esc(k)}">${esc(l)}</button>`).join('')}</div>` });
-  sh.body.addEventListener('click', e => {
-    const c = e.target.closest('[data-f]'); if (!c) return;
-    mapFilter = c.dataset.f; sh.close();
-    $('#filter-dot').classList.toggle('hidden', mapFilter === 'all');
-    renderMarkers(); renderTerrainsPage();
-    toast(FILTER_LABELS[mapFilter] + ' : ' + plural(filteredCourts().length, 'terrain'), '📍');
+  const f = JSON.parse(JSON.stringify(mapF));
+  const SOLS = ['Bitume', 'Béton', 'Sol synthétique', 'Parquet', 'Gravier'];
+  const TYPES = [['all', 'Tous'], ['Extérieur', 'Extérieur'], ['Couvert', 'Couvert'], ['Intérieur', 'Intérieur'], ['Demi-terrain', 'Demi-terrain']];
+  const sh = sheet({
+    title: 'Filtrer les terrains',
+    body: `<div class="onb-label" style="margin-top:0">Type</div><div class="onb-chips">${TYPES.map(([k, l]) => `<button class="chip ${f.type === k ? 'active' : ''}" data-type="${k}">${l}</button>`).join('')}</div>
+      <div class="onb-label">Sol</div><div class="onb-chips">${SOLS.map(s => `<button class="chip ${f.sol.includes(s) ? 'active' : ''}" data-sol="${s}">${s}</button>`).join('')}</div>
+      <div class="onb-label">Options</div>
+      <div class="set-group">${[['lit', 'fa-lightbulb', 'Éclairé le soir'], ['live', 'fa-user-group', 'Joueurs présents maintenant'], ['top', 'fa-star', 'Bien notés (4★ et +)'], ['fav', 'fa-heart', 'Mes favoris']].map(([k, i, l]) => `<div class="set-row"><span class="si" style="background:var(--surface-2);color:var(--ball)"><i class="fa-solid ${i}"></i></span><span>${l}</span><label class="switch"><input type="checkbox" data-opt="${k}" ${f[k] ? 'checked' : ''}><i></i></label></div>`).join('')}</div>`,
+    foot: `<button class="btn btn-ghost" id="mf-reset" style="flex:0 0 auto">Réinitialiser</button><button class="btn btn-ball" id="mf-apply">Afficher les terrains</button>`
   });
+  const count = () => { const keep = mapF; mapF = f; const n = filteredCourts().length; mapF = keep; $('#mf-apply', sh.el).textContent = n ? `Afficher ${plural(n, 'terrain')}` : 'Aucun terrain'; };
+  sh.body.addEventListener('click', e => {
+    const ty = e.target.closest('[data-type]'), so = e.target.closest('[data-sol]');
+    if (ty) { f.type = ty.dataset.type; $$('[data-type]', sh.el).forEach(x => x.classList.toggle('active', x === ty)); }
+    if (so) { const s = so.dataset.sol; f.sol = f.sol.includes(s) ? f.sol.filter(x => x !== s) : [...f.sol, s]; so.classList.toggle('active'); }
+    count();
+  });
+  sh.body.addEventListener('change', e => { const k = e.target.dataset.opt; if (k) { f[k] = e.target.checked; count(); } });
+  $('#mf-reset', sh.el).addEventListener('click', () => { Object.assign(f, { type: 'all', sol: [], lit: false, live: false, top: false, fav: false }); $$('[data-type],[data-sol]', sh.el).forEach(x => x.classList.toggle('active', x.dataset.type === 'all')); $$('[data-opt]', sh.el).forEach(x => x.checked = false); count(); });
+  $('#mf-apply', sh.el).addEventListener('click', () => { mapF = f; lsSet('cu_mapf', mapF); sh.close(); applyFilters(); });
+  count();
 };
-A.mapFilter = el => { mapFilter = el.dataset.f; renderMarkers(); renderTerrainsPage(); };
+function applyFilters() {
+  $('#filter-dot') && $('#filter-dot').classList.toggle('hidden', !nFilters());
+  renderMarkers(); renderTerrainsPage();
+}
+A.mapFilter = el => { const k = el.dataset.f; mapF = { type: 'all', sol: [], lit: false, live: k === 'live', top: k === 'top', fav: false }; if (!['all', 'live', 'top'].includes(k)) mapF.type = k; lsSet('cu_mapf', mapF); applyFilters(); };
 
 /* ───────── Page Terrains ───────── */
 function courtDist(t) { return S.coords ? distM(S.coords.lat, S.coords.lng, t.lat, t.lng) : null; }
@@ -199,6 +225,7 @@ function renderCourtCard() {
 }
 A.openCourtCard = el => openCourt(el.dataset.id);
 function renderTerrainsPage() {
+  $('#filter-dot') && $('#filter-dot').classList.toggle('hidden', !nFilters());
   if (!$('#near-list')) return;
   renderCourtCard();
   const q = ($('#map-search').value || '').trim().toLowerCase();
@@ -376,6 +403,7 @@ function fillCourtSheet(t) {
       ${(S.checkins || []).some(c => c.courtId === t.id && c.userId === S.uid) ? `<button class="btn btn-ghost btn-xs" data-act="courtLeave" data-id="${t.id}">Je pars</button>` : (S.isGuest ? '' : `<button class="btn btn-ball btn-xs" data-act="courtCheckin" data-id="${t.id}">J'y suis</button>`)}
     </div>
     ${here.length ? `<div class="who-here">${here.map(p => `<button data-act="openProfile" data-id="${esc(p.id)}" style="text-align:center;font-size:12px;width:62px">${avatar(p.name, p.avatarUrl, p.id, 'av-50')}${esc(p.id === S.uid ? 'Toi' : (p.name || '').split(' ')[0])}</button>`).join('')}</div>` : ''}
+    <div class="pop-issues" id="pop-issues"></div>
     <div class="pop-about"><h3>À propos</h3><p>${esc(courtAbout(t))}</p></div>
     <h3 style="margin:18px 0 8px">${my ? 'Ta note' : 'Note ce terrain'}</h3>
     <div class="stars">${[1, 2, 3, 4, 5].map(n => `<button class="${n <= my ? 'on' : ''}" data-act="rateCourt" data-id="${t.id}" data-n="${n}" aria-label="${n} étoile${n > 1 ? 's' : ''}"><i class="fa-solid fa-star"></i></button>`).join('')}</div>
@@ -388,9 +416,71 @@ function fillCourtSheet(t) {
     <h3 style="margin:18px 0 0">Équipement</h3>
     <div class="specs"><div class="spec"><small>Panneau</small><b>${esc(t.panneau || '—')}</b></div><div class="spec"><small>Arceau</small><b>${esc(t.arceau || '—')}</b></div><div class="spec"><small>État</small><b>${esc(t.etat || '—')}</b></div><div class="spec"><small>Parking</small><b>${esc(t.parking || '—')}</b></div></div>
     <p class="muted-sm" style="margin-top:14px;font-weight:500">${t.addedByName ? 'Proposé par ' + esc(t.addedByName) : ''}${toDate(t.createdAt) ? ', ' + relTime(t.createdAt) : ''}</p>`;
+  loadIssues(t);
   const tr = $('#pop-track'), cnt = $('#pop-count');
   if (tr && cnt) tr.addEventListener('scroll', debounce(() => { cnt.textContent = (Math.round(tr.scrollLeft / tr.clientWidth) + 1) + ' / ' + imgs.length; }, 40));
 }
+/* ───────── État du terrain : problèmes signalés par les joueurs ───────── */
+const ISSUES = {
+  hoop: ['🏀', 'Panier ou arceau cassé'], net: ['🕸️', 'Filet manquant'], light: ['💡', 'Éclairage en panne'],
+  floor: ['🚧', 'Sol abîmé ou glissant'], closed: ['🔒', 'Terrain fermé ou inaccessible'], dirty: ['🧹', 'Terrain sale (verre, déchets)'], other: ['⚠️', 'Autre problème']
+};
+const issueCache = new Map();
+async function loadIssues(t, fresh) {
+  const box = $('#pop-issues'); if (!box) return;
+  let list = !fresh && issueCache.get(t.id);
+  if (!list) {
+    try {
+      const s = await db.collection('courtIssues').where('courtId', '==', t.id).limit(30).get();
+      const max = Date.now() - 60 * 864e5;
+      list = s.docs.map(d => ({ id: d.id, ...d.data() })).filter(i => !i.resolved && (toDate(i.at) || new Date()).getTime() > max).sort((a, b) => (toDate(b.at) || 0) - (toDate(a.at) || 0));
+      issueCache.set(t.id, list);
+    } catch (e) { list = []; }
+  }
+  if (!$('#pop-issues') || $('#court-detail').dataset.id && $('#court-detail').dataset.id !== t.id) return;
+  box.innerHTML = list.length ? `<h3>État du terrain</h3>${list.map(i => {
+    const [ico, lab] = ISSUES[i.type] || ISSUES.other, n = (i.confirms || []).length, mine = (i.confirms || []).includes(S.uid) || i.by === S.uid;
+    return `<div class="issue"><span class="issue-ico">${ico}</span><div><b>${esc(lab)}</b><small>${i.note ? esc(i.note) + ' · ' : ''}signalé ${relTime(i.at)} par ${esc(i.byName || 'un joueur')}${n ? ` · confirmé par ${plural(n, 'joueur')}` : ''}</small>
+      <div class="issue-act">${mine ? '' : `<button class="btn btn-ghost btn-xs" data-act="issueConfirm" data-id="${i.id}" data-court="${esc(t.id)}">Toujours vrai</button>`}<button class="btn btn-ghost btn-xs" data-act="issueFixed" data-id="${i.id}" data-court="${esc(t.id)}"><i class="fa-solid fa-check"></i> Réparé</button></div></div></div>`;
+  }).join('')}` : '';
+  const add = `<button class="link-btn issue-add" data-act="issueAdd" data-id="${esc(t.id)}"><i class="fa-solid fa-screwdriver-wrench"></i> ${list.length ? 'Signaler un autre problème' : 'Signaler un problème sur le terrain'}</button>`;
+  if (!S.isGuest) box.insertAdjacentHTML('beforeend', add);
+  const c = courtMap.get(t.id); if (c) c._issues = list.length;
+}
+A.issueAdd = el => {
+  if (!requireAccount('signaler un problème')) return;
+  const t = courtMap.get(el.dataset.id); if (!t) return;
+  let type = '';
+  const sh = sheet({
+    title: 'Un problème sur le terrain ?',
+    body: `<p class="muted-sm" style="margin-bottom:12px">Les autres joueurs le verront avant de se déplacer.</p>
+      <div class="issue-grid">${Object.entries(ISSUES).map(([k, [ico, lab]]) => `<button class="choice" data-k="${k}"><span>${ico}</span>${esc(lab)}</button>`).join('')}</div>
+      <label class="field" style="margin-top:12px"><span>Précision (facultatif)</span><input id="is-note" maxlength="120" placeholder="Ex. panier côté parking"></label>`,
+    foot: `<button class="btn btn-ball" id="is-send" disabled>Signaler</button>`
+  });
+  sh.body.addEventListener('click', e => { const c = e.target.closest('[data-k]'); if (!c) return; type = c.dataset.k; $$('.choice', sh.el).forEach(x => x.classList.toggle('on', x === c)); $('#is-send', sh.el).disabled = false; });
+  $('#is-send', sh.el).addEventListener('click', async e => {
+    const note = $('#is-note', sh.el).value.trim();
+    if (isOffensive(note)) return toast('Précision refusée : langage interdit', '🤖', 'err');
+    btnBusy(e.currentTarget, true);
+    try {
+      await db.collection('courtIssues').add({ courtId: t.id, courtName: t.name || '', type, note, by: S.uid, byName: S.name, at: TS(), resolved: false, confirms: [] });
+      sh.close(); toast('Merci ! Le problème est affiché sur le terrain', '🛠️'); addXP(5);
+      issueCache.delete(t.id); loadIssues(t, true);
+      db.collection('reports').add({ type: 'court', targetId: t.id, targetName: t.name || 'Terrain', reason: 'État : ' + ISSUES[type][1], details: note, reporterId: S.uid, reporterName: S.name, status: 'open', createdAt: TS() }).catch(() => {});
+    } catch (err) { btnBusy(e.currentTarget, false); toastErr('Signalement impossible', err); }
+  });
+};
+A.issueConfirm = async el => {
+  if (!requireAccount('confirmer')) return;
+  try { await db.collection('courtIssues').doc(el.dataset.id).update({ confirms: FV.arrayUnion(S.uid) }); toast('Merci pour la confirmation', '👍'); issueCache.delete(el.dataset.court); loadIssues(courtMap.get(el.dataset.court), true); }
+  catch (e) { toastErr('Action impossible', e); }
+};
+A.issueFixed = async el => {
+  if (!requireAccount('mettre à jour')) return;
+  try { await db.collection('courtIssues').doc(el.dataset.id).update({ resolved: true, fixedBy: S.uid, fixedByName: S.name, fixedAt: TS() }); toast('Super, le terrain est noté comme réparé', '✅'); addXP(5); issueCache.delete(el.dataset.court); loadIssues(courtMap.get(el.dataset.court), true); }
+  catch (e) { toastErr('Action impossible', e); }
+};
 A.courtSave = async el => {
   if (!requireAccount('enregistrer un terrain')) return;
   const id = el.dataset.id; const set = new Set(S.me.savedCourts || []); const was = set.has(id);

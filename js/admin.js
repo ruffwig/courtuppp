@@ -171,7 +171,7 @@ A.adminReject = async el => {
 async function adminCourts(body) {
   body.innerHTML = `<label class="search-field sf-pad"><i class="fa-solid fa-magnifying-glass"></i><input id="adm-court-q" placeholder="Nom du terrain (début du nom)"></label>
     <p class="muted-sm" style="padding:0 16px 10px">Sans recherche : les 40 derniers terrains ajoutés (hors import OpenStreetMap). Pour un terrain précis, ouvre-le aussi depuis la carte.</p>
-    <div style="padding:0 16px 12px"><button class="btn btn-ball btn-sm" data-act="openRenamer"><i class="fa-solid fa-wand-magic-sparkles"></i> Renommer les terrains</button></div><div id="adm-courts"><div class="skeleton"></div></div>`;
+    <div style="padding:0 16px 12px"><button class="btn btn-ball btn-sm" data-act="openRenamer"><i class="fa-solid fa-wand-magic-sparkles"></i> Renommer les terrains</button> <button class="btn btn-ghost btn-sm" data-act="openCleanup"><i class="fa-solid fa-broom"></i> Nettoyer la base</button></div><div id="adm-courts"><div class="skeleton"></div></div>`;
   let recent = [];
   try {
     const s = await db.collection('terrains').orderBy('createdAt', 'desc').limit(120).get();
@@ -185,6 +185,46 @@ async function adminCourts(body) {
   };
   $('#adm-court-q').addEventListener('input', debounce(draw, 350)); draw();
 }
+/* ───────── Nettoyage : terrains de test et doublons ───────── */
+function looksJunk(t) {
+  const n = (t.name || '').trim();
+  if (!n) return true;
+  if (/^(test|essai|tmp|aaa|xxx|azer|qwer|asdf)/i.test(n)) return true;
+  if (/\s/.test(n) || n.length > 14) return false;                        // les vrais noms ont souvent plusieurs mots
+  const w = n.toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '');
+  if (!/^[a-z]+$/.test(w)) return false;
+  const vowels = (w.match(/[aeiouy]/g) || []).length;
+  return vowels / w.length < .25 || /[^aeiouy]{4,}/.test(w);                // « fvdsvf », « oiecjnsc »
+}
+A.openCleanup = async () => {
+  const sh = sheet({ title: 'Nettoyer la base', full: true, body: `<p class="muted-sm" style="font-weight:500;margin-bottom:12px">Recherche dans les terrains chargés (zones parcourues sur la carte et renommeur) : noms de test ou sans sens, et doublons à moins de 25 m l'un de l'autre. Coche ce qu'il faut supprimer.</p><div id="cl-list"><div class="skeleton"></div></div>`, foot: `<button class="btn btn-danger" id="cl-go" disabled><i class="fa-solid fa-trash"></i> Supprimer la sélection</button>` });
+  const all = [...courtMap.values()];
+  const junk = all.filter(looksJunk);
+  // doublons : grille de ~25 m, on garde le mieux renseigné (photos, avis, nom)
+  const cell = t => Math.round(t.lat / .00025) + ':' + Math.round(t.lng / .00035), groups = new Map();
+  all.forEach(t => { const k = cell(t); if (!groups.has(k)) groups.set(k, []); groups.get(k).push(t); });
+  const score = t => (t.photos || []).length * 3 + Object.keys(t.ratings || {}).length * 2 + (isGeneric(t) ? 0 : 2) + (t.addedBy && t.addedBy !== 'osm_import' ? 1 : 0);
+  const dups = [];
+  groups.forEach(g => { if (g.length > 1) { g.sort((a, b) => score(b) - score(a)); g.slice(1).forEach(t => dups.push([t, g[0]])); } });
+  const row = (t, why) => `<label class="cl-row"><input type="checkbox" value="${esc(t.id)}" checked><div><b>${esc(t.name || 'Sans nom')}</b><small>${esc(why)}</small></div><button class="btn btn-ghost btn-xs" data-cl-open="${esc(t.id)}">Voir</button></label>`;
+  $('#cl-list', sh.el).innerHTML = (junk.length || dups.length) ? `
+    ${junk.length ? `<div class="onb-label">Noms de test ou sans sens (${junk.length})</div>${junk.map(t => row(t, [t.city, t.addedByName ? 'ajouté par ' + t.addedByName : ''].filter(Boolean).join(' · ') || 'Nom suspect')).join('')}` : ''}
+    ${dups.length ? `<div class="onb-label">Doublons (${dups.length})</div>${dups.map(([t, keep]) => row(t, 'Doublon de « ' + (keep.name || 'terrain') + ' » (conservé)')).join('')}` : ''}`
+    : `<div class="empty"><div class="empty-ico">✨</div><b>Rien à nettoyer</b>Parcours d'autres zones de la carte pour en charger davantage.</div>`;
+  const upd = () => { const n = $$('#cl-list input:checked', sh.el).length; const b = $('#cl-go', sh.el); b.disabled = !n; b.innerHTML = `<i class="fa-solid fa-trash"></i> Supprimer ${plural(n, 'terrain')}`; };
+  sh.body.addEventListener('change', upd); upd();
+  sh.body.addEventListener('click', e => { const b = e.target.closest('[data-cl-open]'); if (b) { e.preventDefault(); openCourtById(b.dataset.clOpen); } });
+  $('#cl-go', sh.el).addEventListener('click', async e => {
+    const ids = $$('#cl-list input:checked', sh.el).map(x => x.value);
+    if (!await confirmBox(`Supprimer ${plural(ids.length, 'terrain')} ?`, 'Ils disparaissent de la carte pour tout le monde. Action définitive.', 'Supprimer')) return;
+    const btn = e.currentTarget; btnBusy(btn, true, 'Suppression…');
+    try {
+      for (let i = 0; i < ids.length; i += 400) { const b = db.batch(); ids.slice(i, i + 400).forEach(id => b.delete(db.collection('terrains').doc(id))); await b.commit(); }
+      ids.forEach(id => courtMap.delete(id)); syncCourts();
+      logAction(`Nettoyage : ${ids.length} terrains supprimés`, '🧹'); toast(`${plural(ids.length, 'terrain')} supprimé${ids.length > 1 ? 's' : ''}`, '🧹'); sh.close();
+    } catch (err) { btnBusy(btn, false); toastErr('Suppression impossible', err); }
+  });
+};
 A.adminDeleteCourt = async el => {
   const t = courtMap.get(el.dataset.id) || {};
   if (!await confirmBox('Supprimer « ' + (t.name || 'ce terrain') + ' » ?', 'Il disparaît de la carte pour tout le monde.', 'Supprimer')) return;

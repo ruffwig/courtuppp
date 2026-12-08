@@ -225,6 +225,45 @@ window.addEventListener('resize', debounce(() => { $$('.seg').forEach(placeInk);
 
 /* ───────── Navigation entre vues ───────── */
 const VIEW_HOOKS = {};
+
+/* ───────── Modules chargés à la demande (plus léger au démarrage) ─────────
+   admin + ai : seulement pour les admins · beats : stories en musique · moderation : médias du chat */
+const CU_VER = (document.currentScript && new URL(document.currentScript.src).searchParams.get('v')) || String(Date.now());
+const MODS = {};
+function need(name) {
+  if (!MODS[name]) MODS[name] = new Promise((res, rej) => {
+    const s = document.createElement('script'); s.src = `./js/${name}.js?v=${CU_VER}`;
+    s.onload = res; s.onerror = () => { delete MODS[name]; rej(new Error('Module ' + name + ' indisponible (connexion ?)')); };
+    document.head.appendChild(s);
+  });
+  return MODS[name];
+}
+const loadAdmin = () => need('admin').then(() => need('ai'));
+function startAdmin() { if (S.isAdmin) loadAdmin().then(() => listenAdmin()).catch(e => console.warn(e)); }
+VIEW_HOOKS.admin = () => loadAdmin().then(() => renderAdmin()).catch(e => toastErr('Administration indisponible', e));
+window.need = need; window.loadAdmin = loadAdmin;
+
+/* ───────── Retour haptique léger (Android ; ignoré ailleurs) ───────── */
+function haptic(ms = 8) { try { if (lsGet('cu_prefs', {}).haptics !== false && navigator.vibrate) navigator.vibrate(ms); } catch (e) {} }
+document.addEventListener('pointerdown', e => { if (e.target.closest('.nav-btn,.nav-plus,.btn-ball,.seg-btn,.chip,.create-tile,.hub-tile,.send,.call-btn,[data-act="likePost"],[data-act="toggleLike"]')) haptic(6); }, { passive: true });
+
+/* ───────── Installer l'application ───────── */
+let installEvt = null;
+window.addEventListener('beforeinstallprompt', e => { e.preventDefault(); installEvt = e; if (typeof renderHub === 'function') renderHub(); });
+window.addEventListener('appinstalled', () => { installEvt = null; lsSet('cu_installed', 1); toast('CourtUp est installée 🎉', '📲'); if (typeof renderHub === 'function') renderHub(); });
+const isStandalone = () => matchMedia('(display-mode: standalone)').matches || navigator.standalone === true;
+const isIOS = () => /iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+function canInstall() { return !isStandalone() && !lsGet('cu_installed', 0) && (installEvt || isIOS()); }
+A.installApp = async () => {
+  if (installEvt) { installEvt.prompt(); const r = await installEvt.userChoice.catch(() => ({})); if (r.outcome === 'accepted') lsSet('cu_installed', 1); installEvt = null; renderHub && renderHub(); return; }
+  sheet({ title: 'Installer CourtUp', body: `<p style="color:var(--muted);margin-bottom:14px">Ajoute CourtUp à ton écran d'accueil : elle s'ouvre en plein écran, comme une vraie app.</p>
+    <div class="steps-ios">
+      <div><b>1</b><span>Touche <i class="fa-solid fa-arrow-up-from-bracket"></i> <b>Partager</b> en bas de Safari</span></div>
+      <div><b>2</b><span>Choisis <i class="fa-regular fa-square-plus"></i> <b>Sur l'écran d'accueil</b></span></div>
+      <div><b>3</b><span>Touche <b>Ajouter</b> en haut à droite</span></div>
+    </div>` });
+};
+A.dismissInstall = () => { lsSet('cu_install_hide', Date.now()); renderHub && renderHub(); };
 function go(view, fromHistory = false) {
   if (!$('#v-' + view)) return;
   if (view === 'admin' && !S.isAdmin) { toast('Réservé aux administrateurs', '🚫', 'err'); return; }

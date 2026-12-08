@@ -343,6 +343,7 @@ function mediaSize(file) {
 }
 async function pickChatMedia() {
   if (!requireAccount('envoyer des photos')) return;
+  try { await need('moderation'); } catch (e) { return toastErr('Bot de modération indisponible', e); }
   if (modMediaLocked()) return toast('Envoi de médias suspendu 24 h après plusieurs contenus bloqués par le bot', '🛡️', 'err');
   modLoad().catch(() => {}); // le bot se prépare pendant que tu choisis
   const [f] = await pickFile('image/*,video/*'); if (!f) return;

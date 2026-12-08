@@ -97,7 +97,7 @@ A.openNotif = async el => {
     case 'match': case 'match_leave': return n.matchId && matches.find(x => x.id === n.matchId) ? A.openMatch({ dataset: { id: n.matchId } }) : go('matches');
     case 'match_chat': return openCourtChat(n.chatId || 'match_' + n.matchId, n.matchTitle || 'Match', true);
     case 'court_arrival': return n.courtId ? openCourtById(n.courtId) : go('map');
-    case 'admin_court': if (S.isAdmin) { go('admin'); A.adminTab($('#admin-tabs [data-tab="pending"]')); } return;
+    case 'admin_court': if (S.isAdmin) loadAdmin().then(() => { go('admin'); A.adminTab($('#admin-tabs [data-tab="pending"]')); }); return;
     default: renderNotifs();
   }
 };

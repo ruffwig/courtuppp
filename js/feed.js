@@ -522,7 +522,8 @@ A.newStory = () => {
   });
 };
 /** Composition d'une story : aperçu, texte, et musique (instrumentale CourtUp ou son importé) */
-function storyComposer(st) {
+async function storyComposer(st) {
+  try { await need('beats'); } catch (e) { return toastErr('Chargement impossible', e); }
   st.bg = STORY_BGS[0]; st.music = null;
   const local = st.file ? URL.createObjectURL(st.file) : '';
   let player = null, audioFile = null, audioDur = 0;
@@ -650,7 +651,7 @@ function openStoryViewer(list, idx = 0) {
     const bar = el.querySelectorAll('.sv-bars i b')[i];
     const vid = el.querySelector('video');
     const dur = vid ? 30000 : s.music ? 15000 : 5500;
-    if (s.music) { music = playStoryMusic(s.music); if (vid) vid.volume = .25; }
+    if (s.music) { const my = idx; need('beats').then(() => { if (idx === my && !closed && !music) music = playStoryMusic(s.music); }).catch(() => {}); if (vid) vid.volume = .25; }
     const run = ms => {
       startAt = Date.now(); remaining = ms;
       bar.style.transition = `width ${ms}ms linear`; requestAnimationFrame(() => bar.style.width = '100%');

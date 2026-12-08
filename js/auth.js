@@ -153,13 +153,15 @@ async function refreshMe(user) {
     if (p && p.banned) { await auth.signOut(); return showAuth('Ce compte a été suspendu. Contacte ' + CU_CONFIG.supportEmail + '.'); }
     if (p) { applyMe(p); lsSet('cu_me_' + S.uid, { name: p.name, avatarUrl: p.avatarUrl, following: p.following || [], followers: p.followers || [], savedPosts: p.savedPosts || [], savedCourts: p.savedCourts || [], city: p.city, position: p.position, bio: p.bio, coverUrl: p.coverUrl, badges: p.badges || [] }); }
     else if (!S.isGuest) await db.collection('players').doc(S.uid).set({ id: S.uid, name: S.name, email: S.email, level: 'Rookie', xp: 0, createdAt: TS() }, { merge: true }).catch(() => {});
+    // premier lancement : accueil en 4 étapes (ville, jeu, terrains, notifications)
+    if (!S.isGuest && !(p && p.onboarded) && !(p && p.city && p.skill) && !lsGet('cu_onb_' + S.uid, 0)) setTimeout(() => need('onboard').then(() => openOnboarding()).catch(() => {}), 900);
     if (stSnap && stSnap.exists) { Object.assign(S.stats, stSnap.data()); }
     S.stats.xp = Math.max(S.stats.xp || 0, (p && p.xp) || 0);
     lsSet('cu_stats_' + S.uid, S.stats);
     const wasAdmin = S.isAdmin;
     S.isAdmin = !S.isGuest && (isAdminEmail(S.email) || !!(aSnap && aSnap.exists));
     lsSet('cu_admin_' + S.uid, S.isAdmin);
-    if (S.isAdmin !== wasAdmin) { renderTopbar(); if (S.isAdmin) listenAdmin(); }
+    if (S.isAdmin !== wasAdmin) { renderTopbar(); if (S.isAdmin) startAdmin(); }
     (S.me.savedCourts || []).slice(0, 20).forEach(id => getCourt(id));
     renderStories(); refreshPostNodes && refreshPostNodes(); renderHub();
     if (S.view === 'profile') renderMyProfile();

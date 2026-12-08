@@ -80,7 +80,7 @@ async function openProfile(pid) {
         const x = ev.target.closest('[data-m]'); if (!x) return; m.close();
         if (x.dataset.m === 'share') { const t = `${p.name} sur CourtUp 🏀`; try { navigator.share ? await navigator.share({ text: t, url: location.href }) : (await navigator.clipboard.writeText(t), toast('Copié', '📋')); } catch (er) {} }
         if (x.dataset.m === 'report') report('player', pid, p.name);
-        if (x.dataset.m === 'admin') { sh.close(); adminPlayerActions(pid); }
+        if (x.dataset.m === 'admin') { sh.close(); loadAdmin().then(() => adminPlayerActions(pid)); }
       });
     }
   });
@@ -332,6 +332,11 @@ function renderSettings() {
       <div class="set-title" style="padding-top:8px">Couleur d'accent</div>
       <div class="accents">${ACCENTS.map(c => `<button class="accent ${c.toLowerCase() === accent.toLowerCase() ? 'on' : ''}" style="background:${c}" data-act="setAccent" data-c="${c}" aria-label="Couleur ${c}"></button>`).join('')}</div>
     </div>
+    <div class="set-group" style="margin-top:10px">
+      <div class="set-row"><span class="si" style="background:#5E5CE6"><i class="fa-solid fa-mobile-screen-button"></i></span><span>Vibrations<small>Petit retour au toucher (Android)</small></span>${sw('haptics')}</div>
+      ${typeof canInstall === 'function' && canInstall() ? `<button class="set-row" data-act="installApp"><span class="si" style="background:var(--ball)"><i class="fa-solid fa-download"></i></span><span>Installer l'application<small>Sur l'écran d'accueil, en plein écran</small></span><i class="fa-solid fa-chevron-right"></i></button>` : ''}
+      <button class="set-row" data-act="replayOnboarding"><span class="si" style="background:#30B0C7"><i class="fa-solid fa-wand-magic-sparkles"></i></span><span>Refaire la présentation<small>Ville, poste, niveau, terrains favoris</small></span><i class="fa-solid fa-chevron-right"></i></button>
+    </div>
     <div class="set-title">Confidentialité</div>
     <div class="set-group">
       <div class="set-row"><span class="si" style="background:var(--green)"><i class="fa-solid fa-circle"></i></span><span>Apparaître en ligne<small>Les autres voient quand tu es connecté</small></span>${sw('online')}</div>
@@ -354,7 +359,7 @@ function renderSettings() {
       <button class="set-row" data-act="logout"><span class="si" style="background:var(--faint)"><i class="fa-solid fa-arrow-right-from-bracket"></i></span><span>${S.isGuest ? 'Quitter le mode visiteur' : 'Se déconnecter'}</span></button>
       ${S.isGuest ? '' : `<button class="set-row" data-act="deleteAccount" style="color:var(--red)"><span class="si" style="background:var(--red)"><i class="fa-solid fa-trash"></i></span><span>Supprimer mon compte</span></button>`}
     </div>
-    <p style="text-align:center;color:var(--faint);font-size:12.5px;padding:6px 0 20px">CourtUp v9</p>`;
+    <p style="text-align:center;color:var(--faint);font-size:12.5px;padding:6px 0 20px">CourtUp v9.1</p>`;
   requestAnimationFrame(() => placeInk($('#theme-seg')));
   root.querySelectorAll('[data-pref]').forEach(i => i.addEventListener('change', () => {
     const p = lsGet('cu_prefs', {}); p[i.dataset.pref] = i.checked; lsSet('cu_prefs', p);
@@ -370,6 +375,7 @@ function applyTheme(t) {
   const m = $('meta[name="theme-color"]'); if (m) m.content = dark ? '#000000' : '#F2F2F7';
 }
 matchMedia('(prefers-color-scheme: dark)').addEventListener('change', () => { if (localStorage.getItem('cu_theme') === 'auto') applyTheme('auto'); });
+A.replayOnboarding = () => need('onboard').then(() => openOnboarding()).catch(e => toastErr('Chargement impossible', e));
 A.setTheme = el => { localStorage.setItem('cu_theme', el.dataset.t); applyTheme(el.dataset.t); setSeg(el.closest('.seg'), el); };
 A.setAccent = el => { localStorage.setItem('cu_accent', el.dataset.c); document.documentElement.style.setProperty('--ball', el.dataset.c); $$('.accent').forEach(a => a.classList.toggle('on', a === el)); };
 A.installApp = async () => { if (!installPrompt) return; installPrompt.prompt(); await installPrompt.userChoice; installPrompt = null; renderSettings(); };

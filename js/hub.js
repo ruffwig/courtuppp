@@ -60,6 +60,8 @@ function renderHub() {
   el.innerHTML = `
     <div class="hub-hello"><div><small>${hello}</small><b>${esc((S.name || '').split(' ')[0])}</b></div>
       ${hubWeather ? `<button class="hub-weather" data-act="hubGo" data-k="near"><span>${hubWeather.ico}</span><div><b>${hubWeather.t}°</b><small>${esc(hubWeather.verdict)}</small></div></button>` : ''}</div>
+    ${hubNext()}
+    ${typeof canInstall === 'function' && canInstall() && Date.now() - lsGet('cu_install_hide', 0) > 14 * 864e5 ? `<div class="install-card"><span class="ic-ico"><svg viewBox="0 0 64 64"><use href="#ball"/></svg></span><div><b>Installe CourtUp</b><small>En plein écran sur ton téléphone, comme une vraie app.</small></div><button class="btn btn-ball btn-xs" data-act="installApp">Installer</button><button class="icon-btn" data-act="dismissInstall" aria-label="Plus tard"><i class="fa-solid fa-xmark"></i></button></div>` : ''}
     <div class="hub-grid">${SHORTCUTS.map(([k, i, l, soon]) => `<button class="hub-tile" data-act="hubGo" data-k="${k}"><span class="hub-ico"><i class="fa-solid ${i}"></i></span><span>${l}</span>${soon ? `<em>${soon}</em>` : ''}</button>`).join('')}</div>
     <div class="block-head"><h2><span class="live-dot"></span>En direct sur les terrains</h2><button class="link-btn" data-act="hubGo" data-k="live">Tout voir</button></div>
     <div class="hub-row">${live.length ? live.slice(0, 8).map(l => `<button class="live-card" data-act="hubCourt" data-id="${esc(l.id)}">
@@ -71,6 +73,12 @@ function renderHub() {
     <div class="hub-ch">${chs.map(c => chRow(c, s)).join('')}</div>
     <button class="shop-banner" data-act="hubGo" data-k="shop"><div><em>Bientôt</em><b>La boutique CourtUp arrive</b><span>Maillots, ballons, sneakers… Sois prévenu en premier.</span></div><i class="fa-solid fa-bag-shopping"></i></button>
     <div class="block-head" style="padding-bottom:4px"><h2>Fil d'actu</h2></div>`;
+}
+function hubNext() {
+  const nx = typeof myNextMatch === 'function' && myNextMatch(); if (!nx) return '';
+  const [m, w] = nx, mins = Math.round((w - Date.now()) / 60000);
+  const when = mins <= 0 ? 'Maintenant' : mins < 60 ? `Dans ${mins} min` : mins < 180 ? `Dans ${Math.floor(mins / 60)} h ${String(mins % 60).padStart(2, '0')}` : `Aujourd'hui ${clock(w)}`;
+  return `<button class="next-match" data-act="openMatch" data-id="${esc(m.id)}"><span class="nm-when">${esc(when)}</span><div><b>${esc(m.title || 'Ton match')}</b><small><i class="fa-solid fa-location-dot"></i> ${esc(m.loc || 'Lieu à confirmer')} · ${(m.playerIds || []).length}/${m.max || MAX_BY_FORMAT[matchFormat(m)] || 10}</small></div><i class="fa-solid fa-chevron-right"></i></button>`;
 }
 function chRow(c, s) {
   const n = Math.min(c.goal, (s.n || {})[c.ev] || 0), done = (s.done || {})[c.id], full = n >= c.goal;
