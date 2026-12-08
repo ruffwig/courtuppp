@@ -19,7 +19,6 @@ function startApp() {
   listenAdmin();
 
   if (!S.isGuest) {
-    publishPresence({ level: levelOf(S.stats.xp).name });
     setInterval(() => { if (!document.hidden) publishPresence(); }, 3 * 60 * 1000);
   }
   // relance la géoloc si déjà autorisée (sans redemander)
@@ -31,7 +30,6 @@ function startApp() {
   requestAnimationFrame(() => { $$('.seg').forEach(placeInk); placeNavLine(); });
   setTimeout(() => $('#splash').classList.add('out'), 250);
   if (S.isGuest) setTimeout(() => toast('Mode visiteur : crée un compte pour publier et discuter', '👀'), 1200);
-  checkBadges();
 }
 
 /* ───────── Recherche globale ───────── */
@@ -45,7 +43,7 @@ A.openSearch = () => {
     const q = inp.value.trim().toLowerCase();
     if (q.length < 2) { res.innerHTML = `<p style="color:var(--muted);padding:6px 18px">Tape au moins 2 lettres.</p>`; return; }
     const players = S.players.filter(p => (p.name || '').toLowerCase().includes(q) || (p.city || '').toLowerCase().includes(q)).slice(0, 8);
-    const courts = S.courts.filter(t => (t.name || '').toLowerCase().includes(q) || (t.type || '').toLowerCase().includes(q)).slice(0, 8);
+    const courts = S.courts.filter(t => (t.name || '').toLowerCase().includes(q)).slice(0, 8);
     const posts = Object.entries(postCache).filter(([, p]) => (p.text || p.question || '').toLowerCase().includes(q)).slice(0, 8);
     const ms = matches.filter(m => !matchExpired(m) && ((m.title || '') + ' ' + (m.loc || '')).toLowerCase().includes(q)).slice(0, 5);
     let html = '';
@@ -56,10 +54,10 @@ A.openSearch = () => {
     res.innerHTML = html || `<div class="empty"><div class="empty-ico">🔍</div><b>Aucun résultat</b>Essaie un autre mot.</div>`;
   };
   inp.addEventListener('input', debounce(run, 120));
+  inp.addEventListener('input', debounce(() => { const q = inp.value.trim(); if (q.length >= 3) searchCourtsByName(q).then(() => run()); }, 450));
   res.addEventListener('click', e => {
     const c = e.target.closest('[data-gs-court]'); if (!c) return;
-    const t = S.courts.find(x => x.id === c.dataset.gsCourt); sh.close();
-    go('map'); setTimeout(() => { map.flyTo([t.lat, t.lng], 16, { duration: .8 }); openCourt(t.id); }, 350);
+    sh.close(); openCourtById(c.dataset.gsCourt);
   });
   setTimeout(() => inp.focus(), 300);
   run();
@@ -78,4 +76,4 @@ if ('serviceWorker' in navigator && location.protocol !== 'file:') {
   window.addEventListener('load', () => navigator.serviceWorker.register('./sw.js').catch(e => console.warn('SW', e)));
 }
 // sécurité : si Firebase ne répond pas, on n'attend pas indéfiniment
-setTimeout(() => { if (!appStarted && $('#auth').classList.contains('hidden')) { $('#splash').classList.add('out'); $('#auth').classList.remove('hidden'); placeInk($('#auth .seg')); } }, 9000);
+setTimeout(() => { if (!authResolved) showAuth('Connexion au serveur impossible pour le moment. Vérifie ta connexion internet.'); }, 12000);

@@ -172,7 +172,7 @@ function statsHTML() {
     </div>
     <div class="block-head"><h2>Badges</h2><span class="muted-sm">${have.size}/${BADGES.length}</span></div>
     <div class="badges" style="padding:0 16px;margin-top:0">${BADGES.map(b => `<div class="bdg ${have.has(b.id) ? 'on' : 'off'}" title="${esc(b.desc)}" data-act="badgeInfo" data-id="${b.id}"><span>${b.ico}</span>${esc(b.name)}</div>`).join('')}</div>
-    ${(S.me.savedCourts || []).length ? `<div class="block-head"><h2>Terrains favoris</h2></div>${(S.me.savedCourts || []).map(id => S.courts.find(c => c.id === id)).filter(Boolean).map(t => `<div class="row near-row" data-act="openCourtFromProfile" data-id="${t.id}"><img src="${esc(courtImg(t))}" alt=""><div class="row-main"><b>${esc(t.name)}</b><small>${esc(courtSub(t))}</small></div></div>`).join('')}` : ''}
+    ${(S.me.savedCourts || []).length ? `<div class="block-head"><h2>Terrains favoris</h2></div>${(S.me.savedCourts || []).map(id => courtMap.get(id)).filter(Boolean).map(t => `<div class="row near-row" data-act="openCourtFromProfile" data-id="${t.id}"><img src="${esc(courtImg(t))}" alt=""><div class="row-main"><b>${esc(t.name)}</b><small>${esc(courtSub(t))}</small></div></div>`).join('')}` : ''}
     <div style="height:20px"></div>`;
 }
 function drawMyTab() {
@@ -186,7 +186,7 @@ function drawMyTab() {
   }
 }
 A.myProfTab = el => { myProfTab = el.dataset.tab; $$('.prof-tabs button').forEach(b => b.classList.toggle('active', b === el)); drawMyTab(); };
-A.openCourtFromProfile = el => { go('map'); setTimeout(() => { const t = S.courts.find(c => c.id === el.dataset.id); if (t) { map.flyTo([t.lat, t.lng], 16); openCourt(t.id); } }, 350); };
+A.openCourtFromProfile = el => openCourtById(el.dataset.id);
 A.myFollows = el => openFollowList(S.uid, el.dataset.k);
 A.scrollGrid = () => { if (myProfTab === 'stats') A.myProfTab($('.prof-tabs [data-tab="posts"]')); $('.prof-tabs').scrollIntoView({ behavior: 'smooth' }); };
 A.badgeInfo = el => { const b = BADGES.find(x => x.id === el.dataset.id); toast(`${b.name} : ${b.desc}${myBadges().has(b.id) ? ' ✓' : ''}`, b.ico); };

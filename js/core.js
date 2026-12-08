@@ -8,7 +8,15 @@ const db = firebase.firestore();
 const auth = firebase.auth();
 let storage = null;
 try { storage = firebase.storage(); } catch (e) { console.warn('Storage indisponible', e); }
-try { db.enablePersistence({ synchronizeTabs: true }).catch(() => {}); } catch (e) {}
+// Pas de cache disque Firestore : il grossissait (30 Mo) et bloquait le démarrage.
+// Nettoyage unique de l'ancien cache laissé par les versions précédentes.
+try {
+  if (!localStorage.getItem('cu_clean_v7')) {
+    indexedDB.deleteDatabase('firestore/[DEFAULT]/' + CU_CONFIG.firebase.projectId + '/main');
+    if (window.caches) caches.keys().then(ks => ks.filter(k => !k.startsWith('courtup-v7')).forEach(k => caches.delete(k)));
+    localStorage.setItem('cu_clean_v7', '1');
+  }
+} catch (e) {}
 
 const FV = firebase.firestore.FieldValue;
 const TS = () => FV.serverTimestamp();

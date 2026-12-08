@@ -43,8 +43,9 @@ const failBox = e => `<div class="empty"><div class="empty-ico">🔒</div><b>Lec
 /* ───────── Vue d'ensemble ───────── */
 async function adminDash(body) {
   try {
-    const [players, courts, matchesSnap, feed] = await Promise.all([
-      db.collection('players').get(), db.collection('terrains').get(),
+    const countOf = async q => { try { if (typeof q.count === 'function') return (await q.count().get()).data().count; } catch (e) {} return null; };
+    const [players, courtsN, matchesSnap, feed] = await Promise.all([
+      db.collection('players').get(), countOf(db.collection('terrains')),
       db.collection('matches').get(), db.collection('feed').orderBy('createdAt', 'desc').limit(300).get()
     ]);
     const ps = players.docs.map(d => d.data());
@@ -61,7 +62,7 @@ async function adminDash(body) {
         <div class="kpi good"><b>${online}</b><span>En ligne maintenant</span></div>
         <div class="kpi ${adminPending.length ? 'warn' : ''}" data-act="adminGoTab" data-tab="pending"><b>${adminPending.length}</b><span>Terrains à valider</span></div>
         <div class="kpi ${adminReports.length ? 'bad' : ''}" data-act="adminGoTab" data-tab="reports"><b>${adminReports.length}</b><span>Signalements ouverts</span></div>
-        <div class="kpi" data-act="adminGoTab" data-tab="courts"><b>${courts.size}</b><span>Terrains en ligne</span></div>
+        <div class="kpi" data-act="adminGoTab" data-tab="courts"><b>${courtsN == null ? '15 000+' : courtsN.toLocaleString('fr-FR')}</b><span>Terrains en ligne</span></div>
         <div class="kpi" data-act="adminGoTab" data-tab="matches"><b>${activeMatches}</b><span>Matchs à venir</span></div>
         <div class="kpi" data-act="adminGoTab" data-tab="posts"><b>${posts7}</b><span>Publications (7 jours)</span></div>
         <div class="kpi ${banned ? 'bad' : ''}"><b>${banned}</b><span>Comptes suspendus</span></div>
@@ -165,20 +166,28 @@ A.adminReject = async el => {
 };
 
 /* ───────── Terrains en ligne ───────── */
-function adminCourts(body) {
-  body.innerHTML = `<label class="search-field"><i class="fa-solid fa-magnifying-glass"></i><input id="adm-court-q" placeholder="Rechercher un terrain"></label><div id="adm-courts"></div>`;
-  const draw = () => {
-    const q = ($('#adm-court-q').value || '').toLowerCase();
-    const list = S.courts.filter(t => !q || (t.name || '').toLowerCase().includes(q) || (t.addedByName || '').toLowerCase().includes(q));
-    $('#adm-courts').innerHTML = list.length ? list.slice(0, 80).map(t => courtCardHTML(t, false)).join('') : `<div class="empty">Aucun terrain</div>`;
+async function adminCourts(body) {
+  body.innerHTML = `<label class="search-field sf-pad"><i class="fa-solid fa-magnifying-glass"></i><input id="adm-court-q" placeholder="Nom du terrain (début du nom)"></label>
+    <p class="muted-sm" style="padding:0 16px 10px">Sans recherche : les 40 derniers terrains ajoutés (hors import OpenStreetMap). Pour un terrain précis, ouvre-le aussi depuis la carte.</p><div id="adm-courts"><div class="skeleton"></div></div>`;
+  let recent = [];
+  try {
+    const s = await db.collection('terrains').orderBy('createdAt', 'desc').limit(120).get();
+    s.forEach(d => upsertCourt(d.id, d.data()));
+    recent = s.docs.map(d => courtMap.get(d.id)).filter(t => t && t.addedBy !== 'osm_import').slice(0, 40);
+  } catch (e) { $('#adm-courts').innerHTML = failBox(e); return; }
+  const draw = async () => {
+    const q = ($('#adm-court-q').value || '').trim();
+    const list = q.length >= 2 ? await searchCourtsByName(q) : recent;
+    $('#adm-courts').innerHTML = list.length ? list.slice(0, 60).map(t => courtCardHTML(t, false)).join('') : `<div class="empty">Aucun terrain${q ? ' dont le nom commence par « ' + esc(q) + ' »' : ''}</div>`;
   };
-  $('#adm-court-q').addEventListener('input', debounce(draw, 150)); draw();
+  $('#adm-court-q').addEventListener('input', debounce(draw, 350)); draw();
 }
 A.adminDeleteCourt = async el => {
-  const t = S.courts.find(c => c.id === el.dataset.id) || {};
+  const t = courtMap.get(el.dataset.id) || {};
   if (!await confirmBox('Supprimer « ' + (t.name || 'ce terrain') + ' » ?', 'Il disparaît de la carte pour tout le monde.', 'Supprimer')) return;
   try {
     await db.collection('terrains').doc(el.dataset.id).delete();
+    courtMap.delete(el.dataset.id); syncCourts();
     if (courtSheet) courtSheet.close();
     logAction('Terrain supprimé : ' + (t.name || el.dataset.id), '🗑️');
     toast('Terrain supprimé', '🗑️');
@@ -350,7 +359,7 @@ const repById = id => adminReports.find(r => r.id === id) || {};
 A.reportView = async el => {
   const r = repById(el.dataset.id);
   if (r.type === 'player') return openProfile(r.targetId);
-  if (r.type === 'court') { go('map'); return setTimeout(() => { const t = S.courts.find(c => c.id === r.targetId); if (t) { map.flyTo([t.lat, t.lng], 16); openCourt(t.id); } else toast('Terrain introuvable (déjà supprimé ?)', 'ℹ️'); }, 350); }
+  if (r.type === 'court') return openCourtById(r.targetId);
   if (r.type === 'chat') return openCourtChat(r.targetId, r.targetName, r.targetId.startsWith('match_'));
   if (r.type === 'post') { const d = await db.collection('feed').doc(r.postId || r.targetId).get().catch(() => null); if (d && d.exists) { postCache[d.id] = d.data(); A.openPostSheet({ dataset: { id: d.id } }); } else toast('Publication déjà supprimée', 'ℹ️'); return; }
   if (r.type === 'story') { const d = await db.collection('stories').doc(r.targetId).get().catch(() => null); if (d && d.exists) openStoryViewer([{ id: d.id, ...d.data() }]); else toast('Story expirée ou supprimée', 'ℹ️'); }

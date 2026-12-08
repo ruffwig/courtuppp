@@ -36,6 +36,7 @@ function initMap() {
   new MutationObserver(applyMapTheme).observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme'] });
   markerLayer = L.layerGroup().addTo(map);
   map.on('click', onMapClick);
+  map.on('moveend', debounce(onMapMove, 180));
   renderMarkers();
   if (S.coords) placeMe();
   setTimeout(() => map.invalidateSize(), 120);
@@ -48,19 +49,66 @@ function applyMapTheme() {
   tiles[k].addTo(map); tileKey = k;
 }
 
-/* ───────── Terrains (temps réel) ───────── */
+/* ───────── Terrains : chargement par zone (la base en contient ~15 000) ───────── */
+const courtMap = new Map();
+const loadedBands = [];      // bandes de latitude déjà chargées [sud, nord]
+let bandLoading = null;
+function syncCourts() {
+  S.courts = [...courtMap.values()];
+  renderMarkers(); renderTerrainsPage();
+  if (courtSheet && courtSheet.courtId && courtMap.has(courtSheet.courtId)) fillCourtSheet(courtMap.get(courtSheet.courtId));
+}
+const syncCourtsSoon = debounce(syncCourts, 60);
+function upsertCourt(id, d) {
+  if (typeof d.lat !== 'number' || typeof d.lng !== 'number') return;
+  courtMap.set(id, { id, ...d });
+}
+/** Charge les terrains dont la latitude est dans [lat-span ; lat+span] (requête simple, sans index composite) */
+async function loadCourtsAround(lat, lng, span = 0.12) {
+  const s = +(lat - span).toFixed(3), n = +(lat + span).toFixed(3);
+  if (loadedBands.some(([a, b]) => a <= s && b >= n)) return;
+  if (bandLoading) await bandLoading.catch(() => {});
+  if (loadedBands.some(([a, b]) => a <= s && b >= n)) return;
+  bandLoading = db.collection('terrains').where('lat', '>=', s).where('lat', '<=', n).limit(1500).get().then(snap => {
+    snap.forEach(d => upsertCourt(d.id, d.data()));
+    if (snap.size < 1500) loadedBands.push([s, n]);
+    syncCourtsSoon();
+  });
+  try { await bandLoading; } catch (e) { console.warn('terrains', e); } finally { bandLoading = null; }
+}
+/** Terrain par id (cache ou Firestore) */
+async function getCourt(id, fresh = false) {
+  if (!id) return null;
+  if (!fresh && courtMap.has(id)) return courtMap.get(id);
+  try { const d = await db.collection('terrains').doc(id).get(); if (d.exists) { upsertCourt(d.id, d.data()); syncCourtsSoon(); return courtMap.get(id); } courtMap.delete(id); }
+  catch (e) {}
+  return courtMap.get(id) || null;
+}
+window.getCourt = getCourt;
+/** Ouvre la carte sur un terrain précis */
+async function openCourtById(id) {
+  go('map');
+  const t = await getCourt(id);
+  if (!t) return toast('Terrain introuvable (supprimé ?)', 'ℹ️');
+  setTimeout(() => { if (map) map.setView([t.lat, t.lng], 16); openCourt(t.id); }, 250);
+}
+window.openCourtById = openCourtById;
 function listenCourts() {
+  // terrains récents en temps réel (validations, suppressions)
   let first = true;
-  const unsub = db.collection('terrains').onSnapshot(snap => {
-    const before = S.courts.length;
-    S.courts = snap.docs.map(d => ({ id: d.id, ...d.data() })).filter(t => typeof t.lat === 'number' && typeof t.lng === 'number');
-    S.courts.sort((a, b) => (toDate(b.createdAt) || 0) - (toDate(a.createdAt) || 0));
-    renderMarkers(); renderTerrainsPage();
-    if (!first && S.courts.length > before) setNavBadge('map', S.courts.length - before);
-    first = false;
-    if (courtSheet && courtSheet.courtId) { const t = S.courts.find(c => c.id === courtSheet.courtId); if (t) fillCourtSheet(t); }
+  const unsub = db.collection('terrains').orderBy('createdAt', 'desc').limit(25).onSnapshot(snap => {
+    let added = 0;
+    snap.docChanges().forEach(ch => {
+      if (ch.type === 'removed') { /* sorti du top 25 ou supprimé : vérifié à l'ouverture */ return; }
+      if (!courtMap.has(ch.doc.id)) added++;
+      upsertCourt(ch.doc.id, ch.doc.data());
+    });
+    if (!first && added) setNavBadge('map', added);
+    first = false; syncCourtsSoon();
   }, err => console.warn('terrains', err));
   S.unsubs.push(unsub);
+  const c = S.coords || { lat: CU_CONFIG.defaultCenter[0], lng: CU_CONFIG.defaultCenter[1] };
+  loadCourtsAround(c.lat, c.lng, 0.15);
 }
 
 const PIN_SVG = `<svg viewBox="0 0 40 50" aria-hidden="true"><path d="M20 48.5S3.5 30.6 3.5 19a16.5 16.5 0 0 1 33 0C36.5 30.6 20 48.5 20 48.5z" fill="var(--ball)" stroke="#fff" stroke-width="2"/><g fill="none" stroke="#fff" stroke-width="1.8" stroke-linecap="round"><circle cx="20" cy="19" r="9"/><path d="M11 19h18M20 10v18M14.2 12.3c2.4 1.9 3.6 4.1 3.6 6.7s-1.2 4.8-3.6 6.7M25.8 12.3c-2.4 1.9-3.6 4.1-3.6 6.7s1.2 4.8 3.6 6.7"/></g></svg>`;
@@ -82,14 +130,31 @@ function filteredCourts() {
     return t.type === mapFilter;
   });
 }
+let zoomHintShown = false;
 function renderMarkers() {
   if (!map || !markerLayer) return;
   markerLayer.clearLayers();
-  filteredCourts().forEach(t => {
-    const m = L.marker([t.lat, t.lng], { icon: pinIcon(t), riseOnHover: true, title: t.name || 'Terrain', zIndexOffset: selectedCourt === t.id ? 500 : 0 });
+  const z = map.getZoom();
+  const bounds = map.getBounds().pad(0.25);
+  const vis = filteredCourts().filter(t => bounds.contains([t.lat, t.lng]));
+  const pins = z >= 12 && vis.length <= 250;
+  vis.slice(0, 3000).forEach(t => {
+    let m;
+    if (pins || t.id === selectedCourt) m = L.marker([t.lat, t.lng], { icon: pinIcon(t), riseOnHover: true, title: t.name || 'Terrain', zIndexOffset: selectedCourt === t.id ? 500 : 0 });
+    else m = L.circleMarker([t.lat, t.lng], { radius: z >= 11 ? 7 : 5, color: '#fff', weight: 2, fillColor: '#FF6A00', fillOpacity: 1 });
     m.on('click', e => { L.DomEvent.stopPropagation(e); if (addMode) return; if (selectedCourt === t.id) openCourt(t.id); else selectCourt(t.id, false); });
     markerLayer.addLayer(m);
   });
+}
+function onMapMove() {
+  const sel = selectedCourt && courtMap.get(selectedCourt);
+  if (sel && !map.getBounds().contains([sel.lat, sel.lng])) selectedCourt = null;
+  renderMarkers();
+  const z = map.getZoom();
+  if (z < 9) { if (!zoomHintShown) { zoomHintShown = true; toast('Zoome sur une ville pour voir ses terrains', '🔍'); } return; }
+  const b = map.getBounds(), c = map.getCenter();
+  const span = Math.min(1.2, Math.max(0.08, (b.getNorth() - b.getSouth()) * 0.8));
+  loadCourtsAround(c.lat, c.lng, span).then(() => renderTerrainsPage());
 }
 const FILTER_LABELS = { all: 'Tous', 'Extérieur': 'Extérieur', 'Couvert': 'Couvert', 'Intérieur': 'Intérieur', 'Demi-terrain': 'Demi-terrain', live: 'Joueurs présents', top: 'Mieux notés (4★ et +)' };
 A.mapFilters = () => {
@@ -116,7 +181,7 @@ function renderCourtCard() {
   const el = $('#court-card'); if (!el) return;
   const list = filteredCourts();
   let t = S.courts.find(c => c.id === selectedCourt);
-  if (!t && list.length) t = list.slice().sort((a, b) => (courtDist(a) ?? 1e12) - (courtDist(b) ?? 1e12))[0];
+  if (!t && list.length) { const r = map ? map.getCenter() : (S.coords || { lat: CU_CONFIG.defaultCenter[0], lng: CU_CONFIG.defaultCenter[1] }); let best = Infinity; list.forEach(c => { const d = distM(r.lat, r.lng, c.lat, c.lng); if (d < best) { best = d; t = c; } }); }
   if (!t) { el.innerHTML = `<div class="empty" style="padding:26px"><b>Aucun terrain ici</b>Ajoute le premier avec le bouton sur la carte.</div>`; return; }
   const r = courtRating(t);
   el.innerHTML = `<div class="court-card" data-act="openCourtCard" data-id="${t.id}">
@@ -130,9 +195,11 @@ function renderTerrainsPage() {
   if (!$('#near-list')) return;
   renderCourtCard();
   const q = ($('#map-search').value || '').trim().toLowerCase();
-  let list = filteredCourts().filter(t => !q || [t.name, t.city, t.type, t.sol].some(v => (v || '').toLowerCase().includes(q)));
-  list.sort((a, b) => (courtDist(a) ?? 1e12) - (courtDist(b) ?? 1e12));
-  $('#near-count').textContent = list.length ? plural(list.length, 'terrain') : '';
+  let list = filteredCourts().filter(t => !q || [t.name, t.city, t.type, t.sol, t.address].some(v => (v || '').toLowerCase().includes(q)));
+  const ref = map ? map.getCenter() : (S.coords || { lat: CU_CONFIG.defaultCenter[0], lng: CU_CONFIG.defaultCenter[1] });
+  const dRef = t => distM(ref.lat, ref.lng, t.lat, t.lng);
+  list = list.map(t => [dRef(t), t]).filter(([d]) => q || d < 15000).sort((a, b) => a[0] - b[0]).map(x => x[1]);
+  $('#near-count').textContent = list.length ? (list.length > 99 ? '99+ terrains' : plural(list.length, 'terrain')) : '';
   $('#near-list').innerHTML = list.slice(0, 12).map(t => {
     const r = courtRating(t), here = playersAt(t).length, d = courtDist(t);
     return `<div class="row near-row" data-act="openCourtCard" data-id="${t.id}"><img src="${esc(courtImg(t))}" alt="" loading="lazy" onerror="this.src='${COURT_IMG}'">
@@ -159,7 +226,7 @@ function startGeo() {
   geoWatch = navigator.geolocation.watchPosition(pos => {
     S.coords = { lat: pos.coords.latitude, lng: pos.coords.longitude };
     placeMe();
-    if (firstFix) { firstFix = false; if (map) map.setView([S.coords.lat, S.coords.lng], 14); renderTerrainsPage(); }
+    if (firstFix) { firstFix = false; if (map) map.setView([S.coords.lat, S.coords.lng], 14); loadCourtsAround(S.coords.lat, S.coords.lng, 0.15); renderTerrainsPage(); }
     if (Date.now() - lastPub > 60000) { lastPub = Date.now(); publishPresence(); checkArrival(); }
   }, err => { if (err.code === 1) console.info('Géolocalisation refusée'); }, { enableHighAccuracy: true, maximumAge: 15000, timeout: 20000 });
 }
@@ -199,11 +266,22 @@ function checkArrival() {
   batch.commit().catch(() => {});
 }
 
-/* ───────── Recherche de ville ───────── */
+/* ───────── Recherche ───────── */
+async function searchCourtsByName(q) {
+  q = q.trim(); if (q.length < 2) return [];
+  const variants = [...new Set([q, q.charAt(0).toUpperCase() + q.slice(1).toLowerCase(), q.toLowerCase()])];
+  const out = [];
+  await Promise.all(variants.map(v => db.collection('terrains').orderBy('name').startAt(v).endAt(v + '\uf8ff').limit(15).get()
+    .then(s => s.forEach(d => { upsertCourt(d.id, d.data()); if (!out.some(x => x.id === d.id)) out.push(courtMap.get(d.id)); })).catch(() => {})));
+  if (out.length) syncCourtsSoon();
+  return out.filter(Boolean);
+}
+window.searchCourtsByName = searchCourtsByName;
 async function searchPlace(q) {
   if (!q.trim()) return;
   try {
-    const local = S.courts.find(t => (t.name || '').toLowerCase().includes(q.toLowerCase()));
+    let local = S.courts.find(t => (t.name || '').toLowerCase().includes(q.toLowerCase()));
+    if (!local) { const found = await searchCourtsByName(q); local = found[0]; }
     if (local) { map.flyTo([local.lat, local.lng], 16, { duration: .8 }); selectCourt(local.id, false); return; }
     const r = await fetch(`https://nominatim.openstreetmap.org/search?q=${encodeURIComponent(q)}&format=json&limit=1&accept-language=fr`);
     const d = await r.json();
@@ -215,7 +293,8 @@ async function searchPlace(q) {
 /* ───────── Fiche terrain (popup maquette) ───────── */
 let courtSheet = null;
 function openCourt(id) {
-  const t = S.courts.find(c => c.id === id); if (!t) return toast('Terrain introuvable', '⚠️');
+  const t = courtMap.get(id); if (!t) return openCourtById(id);
+  getCourt(id, true).then(f => { if (!f) { courtSheet && courtSheet.close(); toast('Ce terrain a été supprimé', 'ℹ️'); } });
   if (selectedCourt !== id) { selectedCourt = id; renderMarkers(); renderCourtCard(); }
   if (courtSheet) courtSheet.close();
   courtSheet = sheet({
@@ -317,10 +396,11 @@ A.courtAddPhoto = async el => {
     const m = await uploadMedia(f, 'courts');
     const t = courtById(el.dataset.id);
     await db.collection('terrains').doc(t.id).update(safeUrl(t.imageUrl) ? { photos: FV.arrayUnion(m.url) } : { imageUrl: m.url });
+    getCourt(t.id, true);
     toast('Photo ajoutée, merci !', '📸'); addXP(3);
   } catch (e) { toastErr('Photo non ajoutée', e); }
 };
-const courtById = id => S.courts.find(c => c.id === id) || {};
+const courtById = id => courtMap.get(id) || {};
 A.courtGo = el => { const t = courtById(el.dataset.id); window.open(`https://www.google.com/maps/dir/?api=1&destination=${t.lat},${t.lng}`, '_blank', 'noopener'); };
 A.courtChat = el => { const t = courtById(el.dataset.id); openCourtChat(t.id, t.name); };
 A.courtMatch = el => { const t = courtById(el.dataset.id); courtSheet && courtSheet.close(); setTimeout(() => openCreateMatch({ loc: t.name, courtId: t.id }), 150); };
@@ -352,6 +432,7 @@ A.rateCourt = async el => {
   try {
     const first = !((courtById(id).ratings || {})[S.uid]);
     await db.collection('terrains').doc(id).update({ ['ratings.' + S.uid]: n });
+    const c = courtMap.get(id); if (c) { c.ratings = { ...(c.ratings || {}), [S.uid]: n }; syncCourtsSoon(); }
     toast(`Merci ! ${n} étoile${n > 1 ? 's' : ''}`, '⭐'); if (first) addXP(2);
   } catch (e) { toastErr('Note non enregistrée', e); }
 };
@@ -484,6 +565,7 @@ async function notifyAdmins(data) {
 }
 
 VIEW_HOOKS.map = () => { initMap(); startGeo(); renderTerrainsPage(); };
+window.courtMap = courtMap;
 ON_INPUT['map-search'] = debounce(() => renderTerrainsPage(), 150);
 document.addEventListener('DOMContentLoaded', () => {
   const inp = $('#map-search');

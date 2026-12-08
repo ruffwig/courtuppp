@@ -103,47 +103,66 @@ window.addEventListener('pagehide', () => setOffline());
 function isAdminEmail(email) { return !!email && CU_CONFIG.adminEmails.map(e => e.toLowerCase()).includes(email.toLowerCase()); }
 
 /* ───────── État de session ───────── */
-auth.onAuthStateChanged(async user => {
-  if (!user) {
-    $('#splash').classList.add('out');
-    $('#app').classList.add('hidden');
-    $('#auth').classList.remove('hidden');
-    if (lsGet('cu_open_signup', false)) { localStorage.removeItem('cu_open_signup'); A.authMode($('#auth [data-mode="signup"]')); }
-    requestAnimationFrame(() => placeInk($('#auth .seg')));
-    return;
-  }
+let authResolved = false;
+function applyMe(p) {
+  S.me = p || {};
+  if (p && p.name) S.name = p.name;
+  S.avatar = safeUrl(p && p.avatarUrl) || S.avatar || '';
+  S.following = new Set((p && p.following) || []);
+}
+function showAuth(msg) {
+  $('#splash').classList.add('out');
+  $('#app').classList.add('hidden');
+  $('#auth').classList.remove('hidden');
+  if (msg) $('#auth-err').textContent = msg;
+  if (lsGet('cu_open_signup', false)) { localStorage.removeItem('cu_open_signup'); A.authMode($('#auth [data-mode="signup"]')); }
+  requestAnimationFrame(() => placeInk($('#auth .seg')));
+}
+auth.onAuthStateChanged(user => {
+  authResolved = true;
+  if (!user) return showAuth();
   S.uid = user.uid;
   S.email = user.email || '';
   S.isGuest = user.isAnonymous;
-  try {
-    const [pSnap, aSnap, stSnap] = await Promise.all([
-      db.collection('players').doc(S.uid).get(),
-      db.collection('admins').doc(S.uid).get().catch(() => null),
-      db.collection('userStats').doc(S.uid).get().catch(() => null)
-    ]);
-    const p = pSnap.exists ? pSnap.data() : {};
-    if (p.banned) {
-      await auth.signOut();
-      $('#splash').classList.add('out');
-      $('#auth').classList.remove('hidden');
-      $('#auth-err').textContent = 'Ce compte a été suspendu. Contacte ' + CU_CONFIG.supportEmail + '.';
-      return;
-    }
-    S.me = p;
-    S.name = p.name || S.pendingSignupName || user.displayName || (S.isGuest ? 'Invité' : (S.email.split('@')[0] || 'Joueur'));
-    S.avatar = safeUrl(p.avatarUrl) || '';
-    S.following = new Set(p.following || []);
-    S.isAdmin = !S.isGuest && (isAdminEmail(S.email) || !!(aSnap && aSnap.exists));
-    if (stSnap && stSnap.exists) Object.assign(S.stats, stSnap.data());
-    S.stats.xp = Math.max(S.stats.xp || 0, p.xp || 0);
-    if (!pSnap.exists && !S.isGuest) {
-      await db.collection('players').doc(S.uid).set({ id: S.uid, name: S.name, email: S.email, level: 'Rookie', xp: 0, createdAt: TS() }, { merge: true }).catch(() => {});
-    }
-  } catch (e) {
-    console.warn('Chargement du profil', e);
-  }
+  // 1) démarrage immédiat avec le profil gardé en local
+  const cached = lsGet('cu_me_' + S.uid, null);
+  applyMe(cached || {});
+  S.name = (cached && cached.name) || S.pendingSignupName || user.displayName || (S.isGuest ? 'Invité' : (S.email.split('@')[0] || 'Joueur'));
+  Object.assign(S.stats, lsGet('cu_stats_' + S.uid, {}));
+  S.isAdmin = !S.isGuest && (isAdminEmail(S.email) || lsGet('cu_admin_' + S.uid, false));
   startApp();
+  // 2) données fraîches en arrière-plan
+  refreshMe(user);
 });
+async function refreshMe(user) {
+  const withTimeout = (p, ms) => Promise.race([p, new Promise((_, j) => setTimeout(() => j(new Error('délai dépassé')), ms))]);
+  try {
+    const [pSnap, aSnap, stSnap] = await withTimeout(Promise.all([
+      db.collection('players').doc(S.uid).get(),
+      S.isGuest ? null : db.collection('admins').doc(S.uid).get().catch(() => null),
+      S.isGuest ? null : db.collection('userStats').doc(S.uid).get().catch(() => null)
+    ]), 20000);
+    const p = pSnap.exists ? pSnap.data() : null;
+    if (p && p.banned) { await auth.signOut(); return showAuth('Ce compte a été suspendu. Contacte ' + CU_CONFIG.supportEmail + '.'); }
+    if (p) { applyMe(p); lsSet('cu_me_' + S.uid, { name: p.name, avatarUrl: p.avatarUrl, following: p.following || [], followers: p.followers || [], savedPosts: p.savedPosts || [], savedCourts: p.savedCourts || [], city: p.city, position: p.position, bio: p.bio, coverUrl: p.coverUrl, badges: p.badges || [] }); }
+    else if (!S.isGuest) await db.collection('players').doc(S.uid).set({ id: S.uid, name: S.name, email: S.email, level: 'Rookie', xp: 0, createdAt: TS() }, { merge: true }).catch(() => {});
+    if (stSnap && stSnap.exists) { Object.assign(S.stats, stSnap.data()); }
+    S.stats.xp = Math.max(S.stats.xp || 0, (p && p.xp) || 0);
+    lsSet('cu_stats_' + S.uid, S.stats);
+    const wasAdmin = S.isAdmin;
+    S.isAdmin = !S.isGuest && (isAdminEmail(S.email) || !!(aSnap && aSnap.exists));
+    lsSet('cu_admin_' + S.uid, S.isAdmin);
+    if (S.isAdmin !== wasAdmin) { renderTopbar(); if (S.isAdmin) listenAdmin(); }
+    (S.me.savedCourts || []).slice(0, 20).forEach(id => getCourt(id));
+    renderStories(); refreshPostNodes && refreshPostNodes();
+    if (S.view === 'profile') renderMyProfile();
+    if (!S.isGuest) publishPresence({ level: levelOf(S.stats.xp).name });
+    checkBadges();
+  } catch (e) {
+    console.warn('Profil', e);
+    toast('Connexion lente : certaines infos arrivent en retard', '📶');
+  }
+}
 
 document.addEventListener('DOMContentLoaded', () => {
   $('#auth-form').addEventListener('submit', submitAuth);

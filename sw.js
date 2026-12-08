@@ -1,46 +1,42 @@
-/* CourtUp — service worker
-   - Coquille de l'app en cache (fonctionne hors ligne une fois chargée)
-   - Réseau d'abord pour les pages et le code (les mises à jour arrivent tout de suite)
-   - Jamais de cache pour Firebase / API */
-const VERSION = 'courtup-v6.0.0';
+/* CourtUp — service worker v7
+   - Pages et code : réseau d'abord (mises à jour immédiates), cache en secours hors ligne
+   - Bibliothèques (Firebase, Leaflet, polices, icônes) : cache d'abord
+   - Jamais en cache : tuiles de carte, données Firebase, API */
+const VERSION = 'courtup-v7.0.0';
+const LIBS = VERSION + '-libs';
 const SHELL = [
   './', './index.html', './css/style.css', './manifest.json',
   './js/config.js', './js/core.js', './js/auth.js', './js/feed.js', './js/map.js', './js/matches.js',
   './js/messages.js', './js/profile.js', './js/notifs.js', './js/admin.js', './js/app.js',
-  './icons/icon.svg', './icons/court-default.jpg', './icons/icon-192.png', './icons/icon-512.png'
+  './icons/icon.svg', './icons/icon-192.png', './icons/court-default.jpg'
 ];
-
 self.addEventListener('install', e => {
   e.waitUntil(caches.open(VERSION).then(c => c.addAll(SHELL)).then(() => self.skipWaiting()));
 });
 self.addEventListener('activate', e => {
-  e.waitUntil(caches.keys().then(keys => Promise.all(keys.filter(k => k !== VERSION).map(k => caches.delete(k)))).then(() => self.clients.claim()));
+  // supprime tous les anciens caches (dont les tuiles accumulées par les versions précédentes)
+  e.waitUntil(caches.keys().then(keys => Promise.all(keys.filter(k => k !== VERSION && k !== LIBS).map(k => caches.delete(k)))).then(() => self.clients.claim()));
 });
-
-const NEVER = /firestore\.googleapis|identitytoolkit|securetoken|firebasestorage|firebaseinstallations|open-meteo|nominatim|rss2json/;
+const LIB_RE = /fonts\.(googleapis|gstatic)\.com|cdnjs\.cloudflare\.com|unpkg\.com\/leaflet|gstatic\.com\/firebasejs/;
 self.addEventListener('fetch', e => {
   const req = e.request;
   if (req.method !== 'GET') return;
   const url = new URL(req.url);
-  if (NEVER.test(req.url)) return;
-  const sameOrigin = url.origin === self.location.origin;
-  if (sameOrigin) {
-    // réseau d'abord, cache en secours
+  if (url.origin === self.location.origin) {
     e.respondWith(fetch(req).then(res => {
       if (res.ok) { const copy = res.clone(); caches.open(VERSION).then(c => c.put(req, copy)); }
       return res;
     }).catch(() => caches.match(req).then(r => r || caches.match('./index.html'))));
     return;
   }
-  // CDN (polices, icônes, Leaflet, SDK Firebase, tuiles de carte) : cache d'abord
-  if (/fonts\.(googleapis|gstatic)|cdnjs|unpkg|gstatic\.com\/firebasejs|basemaps\.cartocdn/.test(req.url)) {
+  if (LIB_RE.test(req.url)) {
     e.respondWith(caches.match(req).then(hit => hit || fetch(req).then(res => {
-      if (res.ok || res.type === 'opaque') { const copy = res.clone(); caches.open(VERSION + '-cdn').then(c => c.put(req, copy)); }
+      if (res.ok || res.type === 'opaque') { const copy = res.clone(); caches.open(LIBS).then(c => c.put(req, copy)); }
       return res;
     })));
   }
+  // tout le reste (tuiles, Firebase, API) : réseau direct, sans cache
 });
-
 self.addEventListener('push', e => {
   let d = { title: 'CourtUp', body: 'Tu as une nouvelle notification' };
   try { d = { ...d, ...e.data.json() }; } catch (_) {}

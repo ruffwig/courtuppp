@@ -32,7 +32,7 @@ function matchHTML(m) {
   const max = m.max || MAX_BY_FORMAT[matchFormat(m)] || 10;
   const joined = ids.includes(S.uid); const full = ids.length >= max;
   const pct = Math.min(100, Math.round(ids.length / max * 100));
-  const court = m.courtId && S.courts.find(c => c.id === m.courtId);
+  const court = m.courtId && courtMap.get(m.courtId);
   const dist = court && S.coords ? fmtDist(distM(S.coords.lat, S.coords.lng, court.lat, court.lng)) : '';
   return `<article class="match ${joined ? 'joined' : ''} ${full && !joined ? 'full' : ''}" data-act="openMatch" data-id="${m.id}">
     <div class="match-top"><div class="match-format">${esc(matchFormat(m))}</div>
@@ -121,7 +121,7 @@ A.openMatch = (el, e) => {
     if (k === 'join') { sh.close(); A.joinMatch({ dataset: { id: m.id }, innerHTML: '', disabled: false }); }
     if (k === 'leave') { sh.close(); leaveMatch(m); }
     if (k === 'chat') { sh.close(); openCourtChat('match_' + m.id, m.title || 'Match', true); }
-    if (k === 'court') { sh.close(); go('map'); setTimeout(() => { const t = S.courts.find(c => c.id === m.courtId); if (t) { map.flyTo([t.lat, t.lng], 16); openCourt(t.id); } }, 300); }
+    if (k === 'court') { sh.close(); openCourtById(m.courtId); }
     if (k === 'share') { const txt = `${m.title} — ${matchFormat(m)}, ${whenLabel(m)} à ${m.loc}. Rejoins-nous sur CourtUp 🏀`; try { navigator.share ? await navigator.share({ text: txt, url: location.href }) : (await navigator.clipboard.writeText(txt), toast('Copié', '📋')); } catch (er) {} }
     if (k === 'delete') {
       if (!await confirmBox('Supprimer ce match ?', 'Les inscrits ne le verront plus.', 'Supprimer')) return;
@@ -141,7 +141,9 @@ function openCreateMatch(preset = {}) {
   const now = new Date(Date.now() + 2 * 3600e3); now.setMinutes(0, 0, 0);
   const local = new Date(now.getTime() - now.getTimezoneOffset() * 60000).toISOString().slice(0, 16);
   let format = '3v3', courtId = preset.courtId || '';
-  const nearby = S.courts.map(t => ({ t, d: S.coords ? distM(S.coords.lat, S.coords.lng, t.lat, t.lng) : 0 })).sort((a, b) => a.d - b.d).slice(0, 40);
+  const ref = S.coords || { lat: CU_CONFIG.defaultCenter[0], lng: CU_CONFIG.defaultCenter[1] };
+  const nearby = S.courts.map(t => ({ t, d: distM(ref.lat, ref.lng, t.lat, t.lng) })).sort((a, b) => a.d - b.d).slice(0, 40);
+  if (courtId && !nearby.some(x => x.t.id === courtId) && courtMap.get(courtId)) nearby.unshift({ t: courtMap.get(courtId), d: 0 });
   const sh = sheet({
     title: 'Nouveau match',
     body: `<div class="step-label">Format</div>
@@ -171,7 +173,7 @@ function openCreateMatch(preset = {}) {
     const title = q('#cm-title').value.trim() || `${format} ${q('#cm-level').value ? q('#cm-level').value.toLowerCase() : 'tout niveau'}`;
     const whenStr = q('#cm-when').value; const when = whenStr ? new Date(whenStr) : null;
     if (when && when.getTime() < Date.now() - 15 * 60000) return toast('Choisis une date à venir', '📅');
-    const court = courtId && S.courts.find(c => c.id === courtId);
+    const court = courtId && courtMap.get(courtId);
     const loc = court ? court.name : q('#cm-loc').value.trim();
     if (!loc) return toast('Indique le lieu du match', '📍');
     if (isOffensive(title + ' ' + q('#cm-notes').value)) return toast('Le texte contient un mot interdit', '🤖', 'err');

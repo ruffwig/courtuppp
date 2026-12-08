@@ -94,12 +94,14 @@ A.savePost = async el => {
   catch (e) { toastErr('Action impossible', e); }
 };
 
+let feedLimit = 20;
+const feedNodes = {};
 function loadFeed() {
   if (feedUnsub) return;
   const el = $('#feed');
-  el.innerHTML = '<div class="skeleton"></div><div class="skeleton"></div>';
-  const nodes = {};
-  feedUnsub = db.collection('feed').orderBy('createdAt', 'desc').limit(60).onSnapshot(snap => {
+  if (!el.children.length) el.innerHTML = '<div class="skeleton"></div><div class="skeleton"></div>';
+  const nodes = feedNodes;
+  feedUnsub = db.collection('feed').orderBy('createdAt', 'desc').limit(feedLimit).onSnapshot(snap => {
     if (el.querySelector('.skeleton')) el.innerHTML = '';
     snap.docChanges().forEach(ch => {
       const id = ch.doc.id; const p = ch.doc.data({ serverTimestamps: 'estimate' });
@@ -123,11 +125,21 @@ function loadFeed() {
     const posts = el.querySelectorAll(':scope > .post');
     if (posts.length) el.insertBefore(news, posts[Math.min(2, posts.length - 1)].nextSibling);
     const visible = el.querySelectorAll(':scope > .post').length;
+    let more = $('#feed-more');
+    if (snap.size >= feedLimit) {
+      if (!more) { more = document.createElement('div'); more.id = 'feed-more'; more.style.cssText = 'padding:18px 16px 8px;text-align:center'; more.innerHTML = '<button class="btn btn-ghost btn-sm" data-act="feedMore">Voir plus de publications</button>'; }
+      el.appendChild(more);
+    } else if (more) more.remove();
     if (!visible) el.innerHTML = `<div class="empty"><div class="empty-ico">🏀</div><b>Le fil est vide</b>Partage ta première game, un terrain ou une astuce.<br><button class="btn btn-ball btn-sm" data-act="openPost">Publier</button></div>`;
     else { const em = el.querySelector(':scope > .empty'); if (em) em.remove(); }
   }, err => { el.innerHTML = `<div class="empty"><div class="empty-ico">📡</div><b>Fil indisponible</b>${esc(err.message)}</div>`; });
   S.unsubs.push(() => feedUnsub && feedUnsub());
 }
+A.feedMore = el => {
+  btnBusy(el, true, 'Chargement…');
+  feedLimit += 20; if (feedUnsub) { feedUnsub(); feedUnsub = null; }
+  loadFeed();
+};
 function refreshPostNodes() {
   $$('#feed .post').forEach(n => { const p = postCache[n.dataset.id]; if (p) n.innerHTML = postHTML(n.dataset.id, p); });
 }

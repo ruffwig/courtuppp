@@ -87,7 +87,7 @@ A.openNotif = async el => {
       return go('home');
     case 'message': return openChat(n.fromId, n.fromName, n.fromAvatar);
     case 'match': return go('matches');
-    case 'court_arrival': go('map'); return setTimeout(() => { if (n.courtId && S.courts.find(c => c.id === n.courtId)) { const t = S.courts.find(c => c.id === n.courtId); map.flyTo([t.lat, t.lng], 16); openCourt(t.id); } }, 400);
+    case 'court_arrival': return n.courtId ? openCourtById(n.courtId) : go('map');
     case 'admin_court': if (S.isAdmin) { go('admin'); A.adminTab($('#admin-tabs [data-tab="pending"]')); } return;
     default: renderNotifs();
   }

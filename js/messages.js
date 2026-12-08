@@ -8,15 +8,21 @@ const BOT_ID = 'courtup_bot_v1';
 
 /* ───────── Joueurs (temps réel) ───────── */
 function listenPlayers() {
-  const unsub = db.collection('players').limit(600).onSnapshot(snap => {
-    S.players = []; S.playersById = {};
-    snap.forEach(d => { const p = { id: d.id, ...d.data() }; S.playersById[d.id] = p; if (d.id !== S.uid && !p.banned && p.name) S.players.push(p); });
+  // rendu groupé : la présence des joueurs change souvent
+  const redraw = debounce(() => {
+    if (S.view === 'messages') { if (msgTab === 'players') renderPlayers(); else renderConvs(); }
+    if (map && S.view === 'map') renderMarkers();
+    updateChatPresence();
+  }, 400);
+  const unsub = db.collection('players').orderBy('lastSeen', 'desc').limit(300).onSnapshot(snap => {
+    snap.docChanges().forEach(ch => {
+      const p = { id: ch.doc.id, ...ch.doc.data() };
+      if (ch.type === 'removed') delete S.playersById[p.id]; else S.playersById[p.id] = p;
+    });
+    S.players = Object.values(S.playersById).filter(p => p.id !== S.uid && !p.banned && p.name);
     const me = S.playersById[S.uid];
     if (me) { S.me = me; S.following = new Set(me.following || []); }
-    if (msgTab === 'players') renderPlayers();
-    renderConvs();
-    if (map) renderMarkers();
-    updateChatPresence();
+    redraw();
   }, err => console.warn('players', err));
   S.unsubs.push(unsub);
 }
@@ -138,7 +144,7 @@ function ensureChatEl() {
     const k = b.dataset.c;
     if (k === 'close') { dropLayer(chat.closeFn); chat.closeFn(); }
     if (k === 'profile' && chat.mode === 'dm') openProfile(chat.peer.id);
-    if (k === 'profile' && chat.mode === 'group' && chat.courtId) { const id = chat.courtId; dropLayer(chat.closeFn); chat.closeFn(); go('map'); setTimeout(() => { const t = S.courts.find(c => c.id === id); if (t) { map.flyTo([t.lat, t.lng], 16); openCourt(id); } }, 300); }
+    if (k === 'profile' && chat.mode === 'group' && chat.courtId) { const id = chat.courtId; dropLayer(chat.closeFn); chat.closeFn(); openCourtById(id); }
     if (k === 'menu') chatMenu();
     const qr = e.target.closest('[data-q]'); if (qr) botAsk(qr.dataset.q);
   });

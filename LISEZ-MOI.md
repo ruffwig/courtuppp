@@ -1,4 +1,7 @@
-# CourtUp v6
+# CourtUp v7
+
+**v7 — performances** : la base contient ~15 000 terrains (import OpenStreetMap). L'app ne les télécharge plus tous : elle charge seulement ceux de la zone affichée sur la carte (≈ 500 au lieu de 15 000, soit environ 30 fois moins de lectures Firebase), dessine des points légers quand on est loin et des épingles quand on zoome, démarre immédiatement avec le profil gardé en local, n'utilise plus le cache disque Firestore (30 Mo qui bloquaient le démarrage) et ne met plus les tuiles de carte en cache (jusqu'à 200 Mo). Le fil se charge par 20 publications avec « Voir plus ».
+
 
 **Nouveautés v6 (d'après ta maquette « interface premium »)** : palette Orange CourtUp #FF6A00 / Noir profond #0B0B0B / Gris surface #1A1A1A / Gris clair #F4F4F4, logo en italique, barre du bas Accueil · Terrains · + · Shorts · Profil, page Terrains (carte, fiche du terrain sélectionné, matchs à venir, terrains proches), nouvelle fiche terrain (galerie photos, adresse, note, affluence, météo, À propos, Itinéraire et Chat), profil avec photo de couverture et onglets Publications / Shorts / Enregistrés / Stats, bouton « enregistrer » sur les posts et les terrains.
 
