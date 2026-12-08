@@ -363,7 +363,7 @@ function renderSettings() {
       <button class="set-row" data-act="logout"><span class="si" style="background:var(--faint)"><i class="fa-solid fa-arrow-right-from-bracket"></i></span><span>${S.isGuest ? 'Quitter le mode visiteur' : 'Se déconnecter'}</span></button>
       ${S.isGuest ? '' : `<button class="set-row" data-act="deleteAccount" style="color:var(--red)"><span class="si" style="background:var(--red)"><i class="fa-solid fa-trash"></i></span><span>Supprimer mon compte</span></button>`}
     </div>
-    <p style="text-align:center;color:var(--faint);font-size:12.5px;padding:6px 0 20px">CourtUp v11</p>`;
+    <p style="text-align:center;color:var(--faint);font-size:12.5px;padding:6px 0 20px">CourtUp v11.1</p>`;
   requestAnimationFrame(() => placeInk($('#theme-seg')));
   root.querySelectorAll('[data-pref]').forEach(i => i.addEventListener('change', () => {
     const p = lsGet('cu_prefs', {}); p[i.dataset.pref] = i.checked; lsSet('cu_prefs', p);

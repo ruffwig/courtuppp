@@ -112,7 +112,7 @@ function applyMe(p) {
   S.following = new Set((p && p.following) || []);
 }
 function showAuth(msg) {
-  $('#splash').classList.add('out');
+  window.splashDone ? splashDone() : $('#splash').classList.add('out');
   $('#app').classList.add('hidden');
   $('#auth').classList.remove('hidden');
   if (msg) $('#auth-err').textContent = msg;

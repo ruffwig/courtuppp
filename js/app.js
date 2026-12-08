@@ -33,7 +33,7 @@ function startApp() {
 
   go('home', true);
   requestAnimationFrame(() => { $$('.seg').forEach(placeInk); placeNavLine(); });
-  setTimeout(() => $('#splash').classList.add('out'), 250);
+  setTimeout(() => window.splashDone ? splashDone() : $('#splash').classList.add('out'), 120);
   if (S.isGuest) setTimeout(() => toast('Mode visiteur : crée un compte pour publier et discuter', '👀'), 1200);
 }
 

@@ -141,7 +141,7 @@ A.matchResult = async el => {
       await batch.commit();
       ids.filter(i => i !== S.uid).forEach(i => notify(i, { type: 'match', matchId: m.id, matchTitle: m.title || 'Match', title: 'Score enregistré', body: `« ${m.title || 'Match'} » : ${a} – ${b}. Ta cote ${d[i] >= 0 ? '+' : ''}${d[i]}.` }));
       matchSystemMsg && matchSystemMsg(m.id, `🏁 Score final : ${a} – ${b}`);
-      sh.close(); toast(`Score enregistré · ta cote ${d[S.uid] >= 0 ? '+' : ''}${d[S.uid] || 0}`, '🏁'); addXP(10);
+      sh.close(); fx.confetti(); toast(`Score enregistré · ta cote ${d[S.uid] >= 0 ? '+' : ''}${d[S.uid] || 0}`, '🏁'); addXP(10);
       loadElo(true);
     } catch (err) { btnBusy(e.currentTarget, false); toastErr("Le score n'a pas été enregistré", err); }
   });
@@ -245,7 +245,7 @@ A.createTeam = (el, e, t0) => {
     try {
       if (edit) await db.collection('teams').doc(t0.id).update(data);
       else { await db.collection('teams').add({ ...data, ownerId: S.uid, ownerName: S.name, memberIds: [S.uid], memberNames: [S.name], createdAt: TS() }); addXP(15, 'Équipe créée'); notifyFollowers('post', { preview: `a créé l'équipe ${name}` }); }
-      sh.close(); toast(edit ? 'Équipe mise à jour' : `Équipe ${tag} créée !`, '🛡️');
+      sh.close(); edit || fx.confetti(); toast(edit ? 'Équipe mise à jour' : `Équipe ${tag} créée !`, '🛡️');
     } catch (err) { btnBusy(e.currentTarget, false); toastErr('Action impossible', err); }
   });
 };

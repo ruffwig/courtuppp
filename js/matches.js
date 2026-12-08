@@ -272,7 +272,7 @@ function openCreateMatch(preset = {}) {
         expireAt: when ? new Date(when.getTime() + dur * 60000) : new Date(Date.now() + 24 * 3600e3)
       });
       notifyFollowers('match', { matchId: ref.id, matchTitle: title, preview: `« ${title} » à ${loc}` });
-      sh.close(); toast('Match publié !', '📣'); addXP(20, 'Match créé');
+      sh.close(); fx.confetti(); toast('Match publié !', '📣'); addXP(20, 'Match créé');
       go('matches');
     } catch (err) { btnBusy(e.currentTarget, false); toastErr('Publication impossible', err); }
   });

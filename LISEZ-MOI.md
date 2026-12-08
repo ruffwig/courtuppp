@@ -1,4 +1,10 @@
-# CourtUp v11
+# CourtUp v11.1
+
+**Nouveautés v11.1 — intro 3D et animations**
+- **Intro de lancement en WebGL** : un ballon de basket rendu en 3D en temps réel (cuir grainé, coutures, reflets, liseré lumineux) tombe et rebondit sur un parquet laqué qui le reflète, avec une onde de choc à chaque impact et les lignes du terrain qui s'allument, devant un **hypercube 4D (tesseract)** qui tourne dans quatre dimensions. Le logo arrive lettre par lettre. Version courte si l'app est rouverte dans les 10 minutes, toucher l'écran pour passer, le ballon dribble tant que l'app charge. Couleur d'accent du joueur respectée, qualité réduite automatiquement sur les téléphones lents, repli simple sans WebGL ou si « réduire les animations » est activé.
+- **Entrée dans l'app** : la caméra plonge vers le ballon, puis la barre du haut descend, la barre du bas remonte avec un ressort et l'accueil apparaît en cascade.
+- **Animations partout** : contenu en cascade à chaque changement d'onglet, fenêtres avec un léger ressort, icônes de la barre du bas qui rebondissent, chiffres qui défilent (abonnés, stats, équipes), cartes qui s'enfoncent au toucher et s'inclinent en 3D à la souris.
+- **Confettis** (avec ballons) pour les moments forts : score validé, équipe créée, match publié, nouveau niveau.
 
 **Nouveautés v11 — fonctionnalités poussées**
 - **Score des matchs et cote** : une fois l'heure du match passée, l'organisateur (ou un admin) touche « Saisir le score », répartit les joueurs en Équipe A / Équipe B et entre le score. Chaque joueur gagne ou perd des points de **cote** (système Elo, départ à 1000, plus de points en jeu sur les 10 premiers matchs, écart de score pris en compte). Le score final s'affiche sur la carte et la fiche du match ; les joueurs sont prévenus et peuvent le **contester** (signalement aux admins).

@@ -412,7 +412,7 @@ function addXP(n, reason) {
   }, 800);
   if (reason) toast(`+${n} XP · ${reason}`, '⚡', 'xp');
   const after = levelOf(S.stats.xp);
-  if (after.name !== before) setTimeout(() => toast('Niveau ' + after.name + ' atteint !', after.ico, 'xp'), 900);
+  if (after.name !== before) setTimeout(() => { window.fx && fx.confetti({ n: 180 }); toast('Niveau ' + after.name + ' atteint !', after.ico, 'xp'); }, 900);
   window.renderHero && renderHero();
   checkBadges();
 }
