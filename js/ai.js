@@ -327,6 +327,18 @@ function ofPlace(p) {
   if (FEM.test(p)) return (vowel ? "de l'" : 'de la ') + low;
   return '– ' + p; // nom propre (quartier, lieu-dit…) : pas d'article
 }
+/** Pas deux terrains du même nom dans la même ville : on précise la rue, sinon « – terrain 2 » */
+function uniqueName(name, city, street, used) {
+  name = cap(String(name).replace(/\s+/g, ' ').trim()).slice(0, 70);
+  const k = n => (n + '|' + (city || '')).toLowerCase();
+  if (used.has(k(name))) {
+    const withStreet = street && !name.toLowerCase().includes(street.toLowerCase()) ? `${name} (${street})`.slice(0, 70) : '';
+    if (withStreet && !used.has(k(withStreet))) name = withStreet;
+    else { let i = 2; while (used.has(k(`${name} – terrain ${i}`))) i++; name = `${name} – terrain ${i}`; }
+  }
+  used.add(k(name));
+  return name;
+}
 function freeProposal(t, geo, tags, used) {
   if (!geo && !tags.name) return null;
   geo = geo || {};
@@ -343,17 +355,7 @@ function freeProposal(t, geo, tags, used) {
   else if (street) name = `${kind} ${ofPlace(street)}`;
   else if (geo.city) name = `${kind} – ${geo.city}`;
   else return null;
-  name = cap(name.replace(/\s+/g, ' ')).slice(0, 70);
-  // pas deux terrains du même nom dans la même ville
-  const key = (name + '|' + (geo.city || '')).toLowerCase();
-  const k2 = n => (n + '|' + (geo.city || '')).toLowerCase();
-  if (used.has(key)) {
-    // même lieu déjà pris : on précise la rue si elle est différente, sinon on numérote (« – terrain 2 »)
-    const withStreet = street && !name.toLowerCase().includes(street.toLowerCase()) ? `${name} (${street})`.slice(0, 70) : '';
-    if (withStreet && !used.has(k2(withStreet))) name = withStreet;
-    else { let i = 2; while (used.has(k2(`${name} – terrain ${i}`))) i++; name = `${name} – terrain ${i}`; }
-  }
-  used.add(k2(name));
+  name = uniqueName(name, geo.city, street, used);
   const type = indoor ? 'Intérieur' : tags.covered === 'yes' ? 'Couvert' : tags.hoops === '1' ? 'Demi-terrain' : 'Extérieur';
   const sol = { asphalt: 'Bitume', concrete: 'Béton', wood: 'Parquet', tartan: 'Sol synthétique', acrylic: 'Sol synthétique', rubber: 'Sol synthétique', artificial_turf: 'Sol synthétique', gravel: 'Gravier', paving_stones: 'Béton' }[tags.surface] || '';
   const bits = [`${type === 'Intérieur' ? 'Terrain intérieur' : type === 'Couvert' ? 'Terrain couvert' : type === 'Demi-terrain' ? 'Demi-terrain' : 'Terrain extérieur'}${sol ? ' en ' + sol.toLowerCase() : ''}`];
@@ -366,282 +368,333 @@ function freeProposal(t, geo, tags, used) {
   const address = [geo.road, [geo.postcode, geo.city].filter(Boolean).join(' ')].filter(Boolean).join(', ');
   return { id: t.id, name, address, city: geo.city || '', type, sol, description, confidence: osmName || place ? .8 : .5 };
 }
+/* ═════ Données officielles françaises (rapides, sans clé) ═════
+   • Recensement des équipements sportifs (ministère des Sports) : vrais noms des terrains et city-stades
+   • Base Adresse Nationale : rue, code postal, commune
+   • Lieux IGN (Géoplateforme) : parc, école, stade, quartier autour du terrain
+   • Découpage administratif (geo.api.gouv.fr) : communes et départements */
+const FR = {
+  geo: 'https://geo.api.gouv.fr',
+  es: 'https://equipements.sports.gouv.fr/api/explore/v2.1/catalog/datasets/data-es/records',
+  ban: 'https://api-adresse.data.gouv.fr/reverse/',
+  poi: 'https://data.geopf.fr/geocodage/reverse'
+};
+async function jget(url, tries = 5) {
+  let last;
+  for (let a = 0; a < tries; a++) {
+    try {
+      const r = await fetch(url);
+      if (r.status === 429 || r.status >= 500) { last = new Error('Service occupé (' + r.status + ')'); await sleep(800 * (a + 1)); continue; }
+      if (!r.ok) throw new Error('HTTP ' + r.status);
+      return await r.json();
+    } catch (e) { last = e; await sleep(600 * (a + 1)); }
+  }
+  throw last;
+}
+/** Exécute fn sur chaque élément avec n appels en parallèle au maximum */
+async function pool(items, n, fn) {
+  let i = 0;
+  await Promise.all(Array.from({ length: Math.min(n, items.length) }, async () => { while (i < items.length && !ren.stop) { const k = i++; await fn(items[k], k); } }));
+}
+const bboxOf = c => { const p = c.bbox && c.bbox.coordinates && c.bbox.coordinates[0]; if (!p) return null; const la = p.map(x => x[1]), ln = p.map(x => x[0]); return { s: Math.min(...la), n: Math.max(...la), w: Math.min(...ln), e: Math.max(...ln) }; };
+const inBox = (t, b, tol = .002) => b && t.lat >= b.s - tol && t.lat <= b.n + tol && t.lng >= b.w - tol && t.lng <= b.e + tol;
+async function communeAt(lat, lng) {
+  const r = await jget(`${FR.geo}/communes?lat=${lat}&lon=${lng}&fields=nom,code,codesPostaux,departement`);
+  return r && r[0] || null;
+}
+const ES_TYPES = ['Terrain de basket-ball', 'Multisports/City-stades', 'Plateau EPS', 'Terrain mixte', 'Salle multisports (gymnase)'];
+async function equipmentsOf(code) {
+  const where = `new_code="${code}" and equip_type_name in (${ES_TYPES.map(x => `"${x}"`).join(',')})`;
+  const sel = 'inst_nom,equip_nom,equip_type_name,inst_adresse,inst_cp,equip_coordonnees,equip_sol,equip_nature,equip_eclair';
+  const out = [];
+  for (let off = 0; off < 1000; off += 100) {
+    const r = await jget(`${FR.es}?limit=100&offset=${off}&select=${sel}&where=${encodeURIComponent(where)}`);
+    (r.results || []).forEach(e => { if (e.equip_coordonnees && e.equip_coordonnees.lat) out.push(e); });
+    if (!r.results || r.results.length < 100) break;
+  }
+  // « terrain mixte » seulement s'il s'agit de basket
+  return out.filter(e => e.equip_type_name !== 'Terrain mixte' || /basket/i.test(e.equip_nom || ''));
+}
+const POI_OK = /parc|jardin|square|espace vert|enseignement|[eé]cole|coll[eè]ge|lyc[eé]e|universit|stade|sport|gymnase|terrain|loisir|aire de jeux|base de plein air|camping|cit[eé]|r[eé]sidence/i;
+async function poiNear(lat, lng) {
+  const r = await jget(`${FR.poi}?lon=${lng}&lat=${lat}&index=poi&limit=15`);
+  let place = '', placeKind = '', quartier = '';
+  for (const f of r.features || []) {
+    const p = f.properties || {}, cats = (p.category || []).join(' '), nm = p.toponym || (p.name || [])[0] || '';
+    if (!nm) continue;
+    if (!quartier && /quartier/.test(cats) && p.distance < 1500) quartier = nm;
+    if (!place && p.distance <= 130 && POI_OK.test(cats) && !/quartier|transport|culte|lieu-dit/.test(cats) && !GENERIC_RE.test(nm)) { place = nm; placeKind = (p.category || [])[0] || ''; }
+  }
+  return { place, placeKind, quartier };
+}
+async function banAt(lat, lng) {
+  const r = await jget(`${FR.ban}?lon=${lng}&lat=${lat}&limit=1`);
+  const p = (r.features && r.features[0] && r.features[0].properties) || {};
+  return { road: p.street || (p.type === 'street' ? p.name : '') || '', postcode: p.postcode || '', city: p.city || '', citycode: p.citycode || '' };
+}
+/* Nom à partir de la fiche officielle de l'équipement */
+const titleFix = s => {
+  s = String(s || '').replace(/\s+-\s+/g, ' – ').replace(/\s+/g, ' ').trim();
+  if (s.length > 3 && s === s.toUpperCase()) s = s.toLowerCase().replace(/(^|[\s'’(-])(\p{L})/gu, (m, a, b) => a + b.toUpperCase()).replace(/\b(De|Du|Des|La|Le|Les|Et|Sur|Sous|En|Au|Aux|D'|L')\b/g, w => w.toLowerCase());
+  // noms communs en minuscules après le premier mot (« Terrain de basket du lycée Joffre »)
+  return s.replace(/(\S)(\s+)(Terrains?|Basket(?:-[Bb]all)?|Ball|City|Stade|Plateaux?|Multisports?|Sportifs?|Sportives?|Lyc[ée]e|Coll[èe]ge|[ÉE]cole|Parc|Jardin|Square|Complexe|Gymnase|Salle|Haut|Bas|Ext[ée]rieurs?|Couverts?|Groupe|Scolaire|Municipal|Municipale)\b/g, (m, a, sp, w) => a + sp + w.toLowerCase());
+};
+const EQ_GENERIC = /\b(terrains?|de|du|des|la|le|basket|basket-?ball|ball|city|stade|citystade|city-stade|multisports?|multi|sports?|plateau|plateaux|eps|sportifs?|ext[eé]rieurs?|couverts?|aire|jeux|n°|no|num[eé]ro|petit|grand|\d+)\b/gi;
+const KIND_ES = { 'Multisports/City-stades': 'City stade', 'Terrain de basket-ball': 'Terrain de basket', 'Plateau EPS': 'Plateau sportif', 'Salle multisports (gymnase)': 'Gymnase', 'Terrain mixte': 'Terrain de basket' };
+function equipProposal(t, e, ctx, used) {
+  const kind = KIND_ES[e.equip_type_name] || 'Terrain de basket';
+  const eq = titleFix(e.equip_nom), inst = titleFix(e.inst_nom);
+  const rest = eq.replace(EQ_GENERIC, ' ').replace(/[–\-()/.,]+/g, ' ').trim();
+  const instOk = inst && !GENERIC_RE.test(inst) && !/^[A-Z.\s&]{2,12}$/.test(e.inst_nom || '');
+  let name;
+  if (rest.length >= 3) name = SELF.test(eq) ? eq : `${kind} – ${eq}`;                    // nom officiel précis
+  else if (instOk) name = kind === 'Gymnase' && /^gymnase/i.test(inst) ? inst : `${kind} ${ofPlace(inst)}`;
+  else if (ctx.place) name = `${kind} ${ofPlace(ctx.place)}`;
+  else if (ctx.road) name = `${kind} ${ofPlace(ctx.road)}`;
+  else name = `${kind} – ${ctx.city}`;
+  name = uniqueName(name, ctx.city, ctx.road, used);
+  const nat = e.equip_nature || '';
+  const type = /int[eé]rieur|salle/i.test(nat) || kind === 'Gymnase' ? 'Intérieur' : /couvert|d[eé]couvrable/i.test(nat) && !/^d[eé]couvert$/i.test(nat) ? 'Couvert' : 'Extérieur';
+  const solRaw = (e.equip_sol || '').toLowerCase();
+  const sol = /bitume|enrob/.test(solRaw) ? 'Bitume' : /b[eé]ton/.test(solRaw) ? 'Béton' : /parquet|bois/.test(solRaw) ? 'Parquet' : /synth|r[eé]sine|caoutchouc|polyur/.test(solRaw) ? 'Sol synthétique' : /carrel/.test(solRaw) ? 'Carrelage' : /stabilis|cendr|gravier|sable/.test(solRaw) ? 'Gravier' : '';
+  const lit = e.equip_eclair === true || e.equip_eclair === 'true';
+  const bits = [`${type === 'Intérieur' ? 'Terrain intérieur' : type === 'Couvert' ? 'Terrain couvert' : 'Terrain extérieur'}${sol ? ' en ' + sol.toLowerCase() : ''}`];
+  if (lit) bits.push('éclairé le soir');
+  const lowN = name.toLowerCase();
+  const near = [instOk && !lowN.includes(inst.toLowerCase()) ? inst : '', ctx.quartier && !lowN.includes(ctx.quartier.toLowerCase()) ? 'quartier ' + ctx.quartier : ''].filter(Boolean).join(', ');
+  const description = bits.join(', ') + '.' + (near ? ` ${near}.` : '');
+  const street = e.inst_adresse ? titleFix(e.inst_adresse) : ctx.road;
+  const address = [street, [e.inst_cp || ctx.postcode, ctx.city].filter(Boolean).join(' ')].filter(Boolean).join(', ');
+  return { id: t.id, name, address, city: ctx.city, citycode: ctx.citycode, type, sol, description, confidence: .95, source: 'officiel' };
+}
+/** Associe chaque terrain à l'équipement officiel le plus proche (150 m max, un équipement par terrain) */
+function matchEquipments(courts, equips, indoorOk) {
+  const pairs = [];
+  courts.forEach(t => equips.forEach((e, k) => {
+    if (e.equip_type_name === 'Salle multisports (gymnase)' && !indoorOk(t)) return;
+    const d = distM(t.lat, t.lng, e.equip_coordonnees.lat, e.equip_coordonnees.lon);
+    if (d <= 150) pairs.push([d, t.id, k]);
+  }));
+  pairs.sort((a, b) => a[0] - b[0]);
+  const m = new Map(), usedE = new Set();
+  pairs.forEach(([d, id, k]) => { if (!m.has(id) && !usedE.has(k)) { m.set(id, equips[k]); usedE.add(k); } });
+  return m;
+}
+
+/* ═════ Renommeur ville par ville ═════ */
+let renDeps = null;
+async function departements() { if (!renDeps) renDeps = await jget(`${FR.geo}/departements?fields=nom,code`); return renDeps; }
 function openRenamer() {
   const hasKey = !!aiKey();
+  const st = { commune: null };
   const sh = sheet({
     title: 'Renommer les terrains', full: true,
-    body: `<p class="muted-sm" style="font-weight:500;line-height:1.5;margin-bottom:14px">Cherche le vrai nom de chaque terrain (parc, école, quartier, rue…) et complète l'adresse, la ville, le type, le sol et une description. Les anciens noms sont gardés dans « originalName ».</p>
+    body: `<p class="muted-sm" style="font-weight:500;line-height:1.5;margin-bottom:14px">Ville par ville, à partir des données officielles : recensement des équipements sportifs (vrais noms des terrains et city-stades), Base Adresse Nationale et lieux IGN (parc, école, quartier). Adresse, commune, type, sol et éclairage sont complétés. L'ancien nom est gardé dans « originalName ».</p>
       <div class="step-label">Moteur</div>
-      <div class="choice-grid c2" id="rn-engine"><button class="choice ${hasKey ? '' : 'on'}" data-v="free"><span>🆓</span>Gratuit, sans IA<br><small style="font-weight:500;color:var(--muted)">Noms tirés d'OpenStreetMap</small></button><button class="choice ${hasKey ? 'on' : ''}" data-v="claude"><span>🤖</span>IA Claude<br><small style="font-weight:500;color:var(--muted)">${hasKey ? 'Noms plus naturels, payant' : 'Clé API nécessaire'}</small></button></div>
-      <div class="step-label">Quels terrains ?</div>
-      <div class="choice-grid c2" id="rn-scope"><button class="choice on" data-v="view"><span>🗺️</span>Zone visible sur la carte</button><button class="choice" data-v="me"><span>📍</span>Autour de moi (10 km)</button><button class="choice" data-v="city"><span>🏙️</span>Une ville…</button><button class="choice" data-v="all"><span>🇫🇷</span>Toute la base</button></div>
-      <label class="field hidden" id="rn-city-w"><span>Ville</span><input id="rn-city" placeholder="Paris, Lyon, Cholet…"></label>
+      <div class="choice-grid c2" id="rn-engine"><button class="choice ${hasKey ? '' : 'on'}" data-v="free"><span>🆓</span>Gratuit<br><small style="font-weight:500;color:var(--muted)">Données officielles</small></button><button class="choice ${hasKey ? 'on' : ''}" data-v="claude"><span>🤖</span>IA Claude<br><small style="font-weight:500;color:var(--muted)">${hasKey ? 'Mêmes données, noms rédigés par l’IA' : 'Clé API nécessaire'}</small></button></div>
+      <div class="step-label">Où ?</div>
+      <div class="choice-grid c2" id="rn-scope"><button class="choice on" data-v="city"><span>🏙️</span>Une ville</button><button class="choice" data-v="dep"><span>🗺️</span>Un département<br><small style="font-weight:500;color:var(--muted)">ville par ville</small></button><button class="choice" data-v="all"><span>🇫🇷</span>Toute la France<br><small style="font-weight:500;color:var(--muted)">ville par ville</small></button></div>
+      <div id="rn-city-w"><label class="field"><span>Ville</span><input id="rn-city" placeholder="Montpellier, Cholet, Paris…" autocomplete="off"></label><div class="rn-sugg" id="rn-sugg"></div></div>
+      <label class="field hidden" id="rn-dep-w"><span>Département</span><select id="rn-dep"><option value="">Chargement…</option></select></label>
       <div class="step-label">Quels noms ?</div>
       <div class="choice-grid c2" id="rn-filter"><button class="choice on" data-v="generic"><span>🏷️</span>Seulement les noms génériques</button><button class="choice" data-v="redo"><span>🔁</span>Génériques + refaire les renommages automatiques</button><button class="choice" data-v="any"><span>✏️</span>Tous (y compris corrects)</button></div>
       <div class="step-label">Mode</div>
-      <div class="choice-grid c2" id="rn-mode"><button class="choice on" data-v="preview"><span>👀</span>Aperçu : je valide chaque lot</button><button class="choice" data-v="auto"><span>⚡</span>Automatique</button></div>
+      <div class="choice-grid c2" id="rn-mode"><button class="choice on" data-v="preview"><span>👀</span>Aperçu : je valide chaque ville</button><button class="choice" data-v="auto"><span>⚡</span>Automatique</button></div>
       <label class="field ${hasKey ? '' : 'hidden'}" id="rn-model-w"><span>Modèle</span><select id="rn-model"><option value="claude-haiku-5-5">Claude Haiku 5.5 — économique, conseillé pour la masse</option><option value="claude-sonnet-5-5">Claude Sonnet 5.5 — plus précis</option></select></label>
+      <div class="ren-city" id="rn-city-now"></div>
       <div class="ren-stats" id="rn-stats">${ren.running ? '' : 'Prêt.'}</div>
       <div class="progress"><i id="rn-prog"></i></div>
       <div id="rn-preview"></div>
       <div class="ai-log" id="rn-log" style="margin-top:10px"></div>`,
     foot: `<button class="btn btn-ghost" id="rn-stop" style="flex:0 0 auto" disabled><i class="fa-solid fa-pause"></i> Pause</button><button class="btn btn-ball" id="rn-go"><i class="fa-solid fa-wand-magic-sparkles"></i> Lancer</button>`
   });
+  const $s = q => $(q, sh.el);
   const val = id => $('#' + id + ' .choice.on', sh.el).dataset.v;
-  sh.el.addEventListener('click', e => { const c = e.target.closest('.choice'); if (!c) return; $$('.choice', c.parentElement).forEach(x => x.classList.toggle('on', x === c)); $('#rn-city-w', sh.el).classList.toggle('hidden', val('rn-scope') !== 'city'); $('#rn-model-w', sh.el).classList.toggle('hidden', val('rn-engine') !== 'claude'); });
-  $('#rn-stop', sh.el).addEventListener('click', () => { ren.stop = true; $('#rn-stats', sh.el).textContent = 'Pause demandée, fin du lot en cours…'; });
-  $('#rn-go', sh.el).addEventListener('click', async e => {
+  departements().then(d => { $s('#rn-dep').innerHTML = d.map(x => `<option value="${esc(x.code)}">${esc(x.code)} · ${esc(x.nom)}</option>`).join(''); }).catch(() => { $s('#rn-dep').innerHTML = '<option value="">Liste indisponible</option>'; });
+  // recherche de ville
+  const sugg = debounce(async q => {
+    if (q.length < 2) { $s('#rn-sugg').innerHTML = ''; return; }
+    try {
+      const r = await jget(`${FR.geo}/communes?nom=${encodeURIComponent(q)}&fields=nom,code,codesPostaux,departement,bbox,population&boost=population&limit=6`, 2);
+      $s('#rn-sugg').innerHTML = r.map((c, k) => `<button class="rn-s ${st.commune && st.commune.code === c.code ? 'on' : ''}" data-k="${k}"><b>${esc(c.nom)}</b><small>${esc((c.codesPostaux || [])[0] || '')} · ${esc(c.departement ? c.departement.nom : '')}</small></button>`).join('');
+      $s('#rn-sugg').__list = r;
+      if (r[0] && r[0].nom.toLowerCase() === q.toLowerCase()) st.commune = r[0];
+    } catch (e) {}
+  }, 250);
+  $s('#rn-city').addEventListener('input', e => { st.commune = null; sugg(e.target.value.trim()); });
+  $s('#rn-sugg').addEventListener('click', e => {
+    const b = e.target.closest('.rn-s'); if (!b) return;
+    st.commune = $s('#rn-sugg').__list[+b.dataset.k]; $s('#rn-city').value = st.commune.nom;
+    $$('.rn-s', sh.el).forEach(x => x.classList.toggle('on', x === b));
+  });
+  sh.el.addEventListener('click', e => {
+    const c = e.target.closest('.choice'); if (!c) return;
+    $$('.choice', c.parentElement).forEach(x => x.classList.toggle('on', x === c));
+    $s('#rn-city-w').classList.toggle('hidden', val('rn-scope') !== 'city');
+    $s('#rn-dep-w').classList.toggle('hidden', val('rn-scope') !== 'dep');
+    $s('#rn-model-w').classList.toggle('hidden', val('rn-engine') !== 'claude');
+  });
+  $s('#rn-stop').addEventListener('click', () => { ren.stop = true; $s('#rn-stats').textContent = 'Pause demandée, fin de la ville en cours…'; });
+  $s('#rn-go').addEventListener('click', async e => {
     const btn = e.currentTarget;
     if (ren.running) return;
-    const scope = val('rn-scope'), filter = val('rn-filter'), mode = val('rn-mode'), model = $('#rn-model', sh.el).value, engine = val('rn-engine');
-    if (engine === 'claude' && !aiKey()) { toast("Ajoute d'abord ta clé API dans l'onglet Assistant IA, ou choisis le mode gratuit", '🔑', 'err'); return; }
-    if (scope === 'all' && !await confirmBox('Traiter toute la base ?', engine === 'free'
-      ? 'Environ 15 000 terrains, gratuitement. L\'adresse est vérifiée à raison d\'un terrain par seconde : compte environ 4 heures pour toute la base, en laissant cette page ouverte. Tu peux mettre en pause et reprendre plus tard : la progression est gardée.'
-      : 'Environ 15 000 terrains. Avec Haiku, compte quelques dollars de crédit API et plusieurs heures (adresse vérifiée à raison d\'un terrain par seconde). Tu peux mettre en pause et reprendre plus tard : la progression est gardée.', 'Lancer', false)) return;
-    let city = null;
-    if (scope === 'city') { const q = $('#rn-city', sh.el).value.trim(); if (!q) return toast('Indique une ville', '🏙️'); city = await runTool('geocode_city', { query: q }); if (city.erreur) return toast('Ville introuvable', '⚠️', 'err'); }
-    btn.disabled = true; $('#rn-stop', sh.el).disabled = false;
-    try { await runRenamer({ scope, filter, mode, model, city, sh, engine }); } catch (err) { toast(err.message, '⚠️', 'err'); }
-    btn.disabled = false; $('#rn-stop', sh.el).disabled = true;
+    const scope = val('rn-scope'), filter = val('rn-filter'), mode = val('rn-mode'), model = $s('#rn-model').value, engine = val('rn-engine');
+    if (engine === 'claude' && !aiKey()) return toast("Ajoute d'abord ta clé API dans l'onglet Assistant IA, ou choisis le moteur gratuit", '🔑', 'err');
+    let target = null;
+    if (scope === 'city') {
+      if (!st.commune) { const q = $s('#rn-city').value.trim(); if (!q) return toast('Indique une ville', '🏙️'); try { st.commune = (await jget(`${FR.geo}/communes?nom=${encodeURIComponent(q)}&fields=nom,code,codesPostaux,departement,bbox,population&boost=population&limit=1`))[0]; } catch (_) {} }
+      if (!st.commune) return toast('Ville introuvable', '⚠️', 'err');
+      target = st.commune;
+    }
+    if (scope === 'dep') { target = $s('#rn-dep').value; if (!target) return toast('Choisis un département', '🗺️'); }
+    if (scope === 'all' && !await confirmBox('Toute la France, ville par ville ?', 'Les départements sont traités un par un, et dans chaque département les villes une par une. Compte environ 20 à 40 minutes pour toute la base, en laissant cette page ouverte. Tu peux mettre en pause et reprendre plus tard : la progression est gardée.', 'Lancer', false)) return;
+    btn.disabled = true; $s('#rn-stop').disabled = false;
+    try { await runRenamer({ scope, target, filter, mode, model, engine, sh }); } catch (err) { toast(err.message, '⚠️', 'err'); }
+    btn.disabled = false; $s('#rn-stop').disabled = true;
   });
 }
 window.openRenamer = openRenamer;
 A.openRenamer = openRenamer;
 
-async function* courtsForScope(scope, city, filter = 'generic') {
-  if (scope === 'all') {
-    // bandes de 0,25° du sud au nord, reprise possible (mémorisée par type de traitement)
-    const key = 'cu_ren_lat_' + filter;
-    let lat = lsGet(key, -22);
-    while (lat < 52 && !ren.stop) {
-      const s = await db.collection('terrains').where('lat', '>=', lat).where('lat', '<', lat + 0.25).get();
-      const list = s.docs.map(d => { upsertCourt(d.id, d.data()); return courtMap.get(d.id); }).filter(Boolean);
-      const at = lat;
-      yield { list, next: () => lsSet(key, at + 0.25) };
-      lat += 0.25;
-    }
-    if (!ren.stop) lsSet(key, -22);
-    return;
-  }
-  let c, km;
-  if (scope === 'view' && map) { c = map.getCenter(); const b = map.getBounds(); km = Math.max(1, Math.min(30, distM(b.getSouth(), b.getWest(), b.getNorth(), b.getEast()) / 2000)); }
-  else if (scope === 'city' && city) { c = { lat: city.lat, lng: city.lng }; km = 12; }
-  else { c = S.coords || { lat: CU_CONFIG.defaultCenter[0], lng: CU_CONFIG.defaultCenter[1] }; km = 10; }
-  await loadCourtsAround(c.lat, c.lng, km / 111 + 0.01);
-  yield { list: S.courts.filter(t => distM(t.lat, t.lng, c.lat, c.lng) <= km * 1000), next: () => {} };
+function needsRename(t, filter) {
+  if (filter === 'redo') return /^osm/.test(t.renamedBy || '') || t.aiSkipped || (!t.aiRenamedAt && isGeneric(t));
+  if (filter === 'any') return !t.aiRenamedAt || /^osm/.test(t.renamedBy || '');
+  return !t.aiRenamedAt && isGeneric(t);
 }
-/* ───── Contexte OpenStreetMap par zone (Overpass) : 1 requête pour des dizaines de terrains ───── */
-const OVERPASS = ['https://overpass-api.de/api/interpreter', 'https://overpass.kumi.systems/api/interpreter', 'https://overpass.private.coffee/api/interpreter'];
-let ovIdx = 0;
-let ovFails = 0;
-async function overpass(q) {
-  if (ovFails >= 3) throw new Error('OpenStreetMap (Overpass) indisponible pour le moment');
-  let last;
-  for (let attempt = 0; attempt < 4; attempt++) {
-    const url = OVERPASS[ovIdx++ % OVERPASS.length];
-    try {
-      const ctl = new AbortController(); const to = setTimeout(() => ctl.abort(), 100000);
-      const r = await fetch(url, { method: 'POST', body: 'data=' + encodeURIComponent(q), headers: { 'Content-Type': 'application/x-www-form-urlencoded' }, signal: ctl.signal });
-      clearTimeout(to);
-      if (r.status === 429 || r.status >= 500) { last = new Error('Overpass occupé (' + r.status + ')'); await sleep(1500 * (attempt + 1)); continue; }
-      if (!r.ok) throw new Error('Overpass ' + r.status);
-      const j = await r.json(); ovFails = 0; return j;
-    } catch (e) { last = e; await sleep(1000 * (attempt + 1)); }
-  }
-  ovFails++; // après 3 zones en échec on passe directement au repli (adresse terrain par terrain)
-  setTimeout(() => { ovFails = Math.max(0, ovFails - 1); }, 5 * 60000);
-  throw last || new Error('Overpass injoignable');
-}
-const PLACE_RANK = t => {
-  if (t.leisure === 'pitch') return 1;
-  if (/^(school|college|university|kindergarten)$/.test(t.amenity || '') || /^(school|college)$/.test(t.building || '') || t.landuse === 'education') return 2;
-  if (/^(sports_centre|stadium|track)$/.test(t.leisure || '') || t.building === 'sports_hall') return 2;
-  if (/^(park|garden|recreation_ground|playground|fitness_station)$/.test(t.leisure || '') || t.landuse === 'recreation_ground') return 3;
-  if (/^(community_centre|youth_centre)$/.test(t.amenity || '')) return 3;
-  if (t.landuse === 'residential') return 4;
-  return 5;
-};
-const KIND_OF = t => t.leisure || t.amenity || t.building || t.landuse || '';
-function segDist(lat, lng, a, b) {
-  // distance approximative (m) d'un point à un segment, en projection locale
-  const k = Math.cos(lat * Math.PI / 180) * 111320, m = 110540;
-  const px = lng * k, py = lat * m, ax = a.lon * k, ay = a.lat * m, bx = b.lon * k, by = b.lat * m;
-  const dx = bx - ax, dy = by - ay, l2 = dx * dx + dy * dy;
-  const u = l2 ? Math.max(0, Math.min(1, ((px - ax) * dx + (py - ay) * dy) / l2)) : 0;
-  return Math.hypot(px - ax - u * dx, py - ay - u * dy);
-}
-/** Renvoie Map(id terrain → { place, placeKind, road, quartier, city, postcode }) pour un groupe de terrains proches */
-async function osmContext(courts) {
-  const lats = courts.map(t => t.lat), lngs = courts.map(t => t.lng);
-  const S_ = Math.min(...lats) - .006, N_ = Math.max(...lats) + .006, W_ = Math.min(...lngs) - .008, E_ = Math.max(...lngs) + .008;
-  const bb = `${S_.toFixed(5)},${W_.toFixed(5)},${N_.toFixed(5)},${E_.toFixed(5)}`;
-  const bbWide = `${(S_ - .12).toFixed(4)},${(W_ - .16).toFixed(4)},${(N_ + .12).toFixed(4)},${(E_ + .16).toFixed(4)}`;
-  const q = `[out:json][timeout:90];
-(
-  nwr["name"]["leisure"~"^(park|pitch|sports_centre|playground|recreation_ground|stadium|garden|fitness_station|track)$"](${bb});
-  nwr["name"]["amenity"~"^(school|college|university|community_centre|youth_centre|kindergarten)$"](${bb});
-  nwr["name"]["building"~"^(sports_hall|school|college)$"](${bb});
-  nwr["name"]["landuse"~"^(recreation_ground|residential|education)$"](${bb});
-)->.f;
-node.f; out qt;
-(way.f; rel.f;); out tags bb qt;
-node["name"]["place"~"^(neighbourhood|quarter|suburb|city|town|village)$"](${bbWide}); out qt;
-(
-${courts.map(t => `  way(around:70,${t.lat.toFixed(6)},${t.lng.toFixed(6)})["highway"]["name"];`).join('\n')}
-); out tags geom qt;
-${courts.map(t => `is_in(${t.lat.toFixed(6)},${t.lng.toFixed(6)})->.a;area.a["boundary"="administrative"]["admin_level"="8"]->.c;.c out tags;.c out count;`).join('\n')}`;
-  const d = await overpass(q);
-  const feats = [], places = [], streets = [], communes = []; let cur = null;
-  (d.elements || []).forEach(e => {
-    // communes : une ou zéro zone puis un élément « count » par terrain, dans l'ordre
-    if (e.type === 'count') { communes.push(cur); cur = null; return; }
-    if (e.type === 'area') { cur = e.tags || {}; return; }
-    const tg = e.tags || {}; if (!tg.name) return;
-    if (tg.highway && e.geometry) streets.push(e);
-    else if (tg.place) places.push(e);
-    else if (e.type === 'node') feats.push({ tags: tg, lat: e.lat, lon: e.lon, node: true });
-    else if (e.bounds) feats.push({ tags: tg, b: e.bounds, lat: (e.bounds.minlat + e.bounds.maxlat) / 2, lon: (e.bounds.minlon + e.bounds.maxlon) / 2 });
-  });
-  const out = new Map();
-  for (const [ci, t] of courts.entries()) {
-    const com = communes.length === courts.length ? communes[ci] : null;
-    // 1) lieu qui contient le terrain (le plus précis), sinon lieu nommé à moins de 90 m
-    let best = null, bestScore = Infinity;
-    for (const f of feats) {
-      if (GENERIC_RE.test(f.tags.name)) continue;
-      const rank = PLACE_RANK(f.tags); let score;
-      if (f.b) {
-        const tol = .00025;
-        const inside = t.lat >= f.b.minlat - tol && t.lat <= f.b.maxlat + tol && t.lng >= f.b.minlon - tol && t.lng <= f.b.maxlon + tol;
-        const area = (f.b.maxlat - f.b.minlat) * (f.b.maxlon - f.b.minlon);
-        if (inside && area < .0004) score = rank * 10 + Math.min(9, area * 1e5);           // contenu dedans
-        else { const dm = distM(t.lat, t.lng, f.lat, f.lon); if (dm < 90) score = 60 + rank * 10 + dm / 10; }
-      } else { const dm = distM(t.lat, t.lng, f.lat, f.lon); if (dm < (rank === 1 ? 60 : 90)) score = (dm < 30 ? rank * 10 + 5 : 60 + rank * 10) + dm / 10; }
-      if (score !== undefined && score < bestScore) { bestScore = score; best = f; }
-    }
-    // 2) rue la plus proche
-    let road = '', rd = 80;
-    for (const w of streets) {
-      for (let k = 1; k < w.geometry.length; k++) { const dm = segDist(t.lat, t.lng, w.geometry[k - 1], w.geometry[k]); if (dm < rd) { rd = dm; road = w.tags.name; } }
-    }
-    // 3) quartier et ville les plus proches
-    let quartier = '', qd = 1800, city = '', cd = Infinity, cityTags = {};
-    for (const p of places) {
-      const dm = distM(t.lat, t.lng, p.lat, p.lon);
-      if (/^(neighbourhood|quarter|suburb)$/.test(p.tags.place)) { if (dm < qd) { qd = dm; quartier = p.tags.name; } }
-      else { const w = p.tags.place === 'city' ? dm * .55 : p.tags.place === 'town' ? dm * .8 : dm; if (w < cd) { cd = w; city = p.tags.name; cityTags = p.tags; } }
-    }
-    if (quartier && quartier === city) quartier = '';
-    const ft = best ? best.tags : {};
-    out.set(t.id, {
-      place: best ? best.tags.name : '', placeKind: best ? KIND_OF(ft) : '',
-      road: ft['addr:street'] && !road ? [ft['addr:housenumber'], ft['addr:street']].filter(Boolean).join(' ') : road,
-      quartier, city: (com && com.name) || ft['addr:city'] || city,
-      postcode: (com && (com.postal_code || com['addr:postcode'])) || (!com || !ft['addr:city'] || ft['addr:city'] === com.name ? ft['addr:postcode'] : '') || (!com || com.name === city ? cityTags.postal_code || cityTags['addr:postcode'] : '') || ''
-    });
+/** Charge depuis la base tous les terrains d'un rectangle (par bandes de latitude) */
+async function courtsInBox(b) {
+  const out = [];
+  for (let lat = b.s - .002; lat < b.n + .002; lat += .5) {
+    const s = await db.collection('terrains').where('lat', '>=', lat).where('lat', '<', Math.min(lat + .5, b.n + .002)).get();
+    s.docs.forEach(d => { const v = d.data(); if (v.lng >= b.w - .002 && v.lng <= b.e + .002) { upsertCourt(d.id, v); const t = courtMap.get(d.id); if (t) out.push(t); } });
   }
   return out;
 }
-/* Regroupe les terrains par cases d'environ 5 km pour interroger OpenStreetMap par zone */
-function cellsOf(list) {
-  const m = new Map();
-  list.forEach(t => { const k = Math.floor(t.lat / .045) + ':' + Math.floor(t.lng / .06); if (!m.has(k)) m.set(k, []); m.get(k).push(t); });
-  const cells = [];
-  m.forEach(arr => { for (let i = 0; i < arr.length; i += 60) cells.push(arr.slice(i, i + 60)); });
-  return cells;
-}
-function needsRename(t, filter) {
-  if (filter === 'redo') return t.renamedBy === 'osm' || t.aiSkipped || (!t.aiRenamedAt && isGeneric(t));
-  if (filter === 'any') return !t.aiRenamedAt || t.renamedBy === 'osm';
-  return !t.aiRenamedAt && isGeneric(t);
-}
-async function runRenamer({ scope, filter, mode, model, city, sh, engine = 'claude' }) {
-  // noms déjà pris (terrains connus) pour éviter les doublons dans une même ville
-  const used = new Set([...courtMap.values()].filter(t => t.name && !isGeneric(t) && t.renamedBy !== 'osm').map(t => (t.name + '|' + (t.city || '')).toLowerCase()));
+async function runRenamer({ scope, target, filter, mode, model, engine, sh }) {
+  const used = new Set([...courtMap.values()].filter(t => t.name && !isGeneric(t) && !/^osm/.test(t.renamedBy || '')).map(t => (t.name + '|' + (t.city || '')).toLowerCase()));
   let wake = null; try { wake = await navigator.wakeLock.request('screen'); } catch (e) {}
-  Object.assign(ren, { running: true, stop: false, done: 0, changed: 0, total: 0, t0: Date.now() });
+  Object.assign(ren, { running: true, stop: false, done: 0, changed: 0, total: 0, t0: Date.now(), cities: 0, citiesTotal: 0 });
+  const $s = q => $(q, sh.el);
   const stats = () => {
-    const st = $('#rn-stats', sh.el); if (!st) return;
+    const st = $s('#rn-stats'); if (!st) return;
     const min = (Date.now() - ren.t0) / 60000, rate = min > .2 ? ren.done / min : 0;
-    const left = ren.total - ren.done, eta = rate ? Math.ceil(left / rate) : 0;
-    st.innerHTML = `<b>${ren.done}</b> terrains analysés · <b>${ren.changed}</b> renommés${ren.total ? ' · ' + ren.total + ' à traiter' : ''}${rate ? ` · ${Math.round(rate)}/min${eta && ren.running ? ` · encore ~${eta < 60 ? eta + ' min' : Math.round(eta / 6) / 10 + ' h'} pour cette zone` : ''}` : ''}`;
-    const p = $('#rn-prog', sh.el); if (p && ren.total) p.style.width = Math.min(100, ren.done / ren.total * 100) + '%';
+    st.innerHTML = `<b>${ren.done}</b> terrains analysés · <b>${ren.changed}</b> renommés${ren.citiesTotal ? ` · ville ${ren.cities}/${ren.citiesTotal}` : ''}${rate ? ` · ${Math.round(rate)} terrains/min` : ''}`;
+    const p = $s('#rn-prog'); if (p) p.style.width = (ren.citiesTotal ? Math.min(100, ren.cities / ren.citiesTotal * 100) : ren.total ? Math.min(100, ren.done / ren.total * 100) : 0) + '%';
   };
-  const log = t => { const l = $('#rn-log', sh.el); if (l) { l.insertAdjacentHTML('afterbegin', `<div class="ai-tool done"><i class="fa-solid fa-check"></i><span>${t}</span></div>`); while (l.children.length > 150) l.lastChild.remove(); } };
+  const cityNow = html => { const c = $s('#rn-city-now'); if (c) c.innerHTML = html; };
+  const log = t => { const l = $s('#rn-log'); if (l) { l.insertAdjacentHTML('afterbegin', `<div class="ai-tool done"><i class="fa-solid fa-check"></i><span>${t}</span></div>`); while (l.children.length > 200) l.lastChild.remove(); } };
   const parseTags = t => { try { return typeof t.osmTags === 'string' ? JSON.parse(t.osmTags) : (t.osmTags || {}); } catch (e) { return {}; } };
+  const indoorOk = t => t.type === 'Intérieur' || parseTags(t).indoor === 'yes';
 
-  async function proposeCell(cell) {
-    let ctxMap;
-    try { ctxMap = await osmContext(cell); }
-    catch (e) {
-      // OpenStreetMap (Overpass) indisponible : repli sur l'adresse terrain par terrain
-      console.warn('overpass', e); ctxMap = new Map();
-      for (const t of cell) { if (ren.stop) break; try { ctxMap.set(t.id, await nominatimReverse(t.lat, t.lng)); } catch (_) {} }
+  /* Une ville : équipements officiels (1 appel) + adresse/lieux pour les terrains restants */
+  async function doCity(commune, courts, label) {
+    if (!courts.length || ren.stop) return;
+    cityNow(`<i class="fa-solid fa-city"></i> <b>${esc(commune.nom)}</b> ${label ? `<small>${esc(label)}</small>` : ''} · ${courts.length} terrain${courts.length > 1 ? 's' : ''}`);
+    ren.total += courts.length; stats();
+    let equips = [];
+    try { equips = await equipmentsOf(commune.code); } catch (e) { console.warn('équipements', e); }
+    const match = matchEquipments(courts, equips, indoorOk);
+    const ctx = new Map();
+    await pool(courts, 6, async t => {
+      const [ban, poi] = await Promise.all([banAt(t.lat, t.lng).catch(() => ({})), poiNear(t.lat, t.lng).catch(() => ({}))]);
+      ctx.set(t.id, { ...poi, road: ban.road || '', postcode: ban.postcode || (commune.codesPostaux || [])[0] || '', city: commune.nom, citycode: commune.code });
+    });
+    if (ren.stop) return;
+    let props = [];
+    if (engine === 'free') {
+      // les terrains avec fiche officielle d'abord (noms les plus fiables), puis les autres
+      courts.filter(t => match.has(t.id)).forEach(t => props.push(equipProposal(t, match.get(t.id), ctx.get(t.id), used)));
+      courts.filter(t => !match.has(t.id)).forEach(t => { const p = freeProposal(t, ctx.get(t.id), parseTags(t), used); if (p) props.push({ ...p, citycode: commune.code, source: 'lieux' }); });
+    } else {
+      for (let k = 0; k < courts.length && !ren.stop; k += 15) {
+        const part = courts.slice(k, k + 15).map(t => { const g = ctx.get(t.id) || {}, e = match.get(t.id); return { id: t.id, nom_actuel: t.originalName || t.name || '', equipement_officiel: e ? { installation: e.inst_nom, equipement: e.equip_nom, type: e.equip_type_name, nature: e.equip_nature, sol: e.equip_sol, eclairage: e.equip_eclair, adresse: e.inst_adresse, cp: e.inst_cp } : null, lieu_proche: g.place, type_lieu: g.placeKind, quartier: g.quartier, rue: g.road, code_postal: g.postcode, ville: commune.nom, osm: parseTags(t) }; });
+        const res = await claude({ model, max_tokens: 3500, system: RENAME_PROMPT, messages: [{ role: 'user', content: JSON.stringify(part) }] });
+        const txt = (res.content.find(b => b.type === 'text') || {}).text || '[]';
+        try { JSON.parse(txt.slice(txt.indexOf('['), txt.lastIndexOf(']') + 1)).forEach(p => { if (p && p.id && p.name && courts.some(t => t.id === p.id)) { p.name = uniqueName(p.name, commune.nom, (ctx.get(p.id) || {}).road, used); p.citycode = commune.code; props.push(p); } }); } catch (e) { console.warn('JSON IA', txt); }
+      }
     }
-    // ville manquante : complétée par une adresse (rare)
-    for (const t of cell) { const g = ctxMap.get(t.id); if (g && !g.city && !ren.stop) { try { const n = await nominatimReverse(t.lat, t.lng); Object.assign(g, { city: n.city, postcode: g.postcode || n.postcode, road: g.road || n.road, quartier: g.quartier || n.quartier }); } catch (_) {} } }
-    if (engine === 'free') return cell.map(t => freeProposal(t, ctxMap.get(t.id), parseTags(t), used)).filter(Boolean);
-    const props = [];
-    for (let k = 0; k < cell.length && !ren.stop; k += 15) {
-      const part = cell.slice(k, k + 15);
-      const ctx = part.map(t => { const g = ctxMap.get(t.id) || {}; return { id: t.id, nom_actuel: t.originalName || t.name || '', osm: parseTags(t), lieu: g.place, type_lieu: g.placeKind, rue: g.road, quartier: g.quartier, code_postal: g.postcode, ville: g.city, type_actuel: t.type, sol_actuel: t.sol }; });
-      const res = await claude({ model, max_tokens: 3500, system: RENAME_PROMPT, messages: [{ role: 'user', content: JSON.stringify(ctx) }] });
-      const txt = (res.content.find(b => b.type === 'text') || {}).text || '[]';
-      try { props.push(...JSON.parse(txt.slice(txt.indexOf('['), txt.lastIndexOf(']') + 1))); } catch (e) { console.warn('JSON IA', txt); }
-    }
-    return props.filter(p => p && p.id && p.name && cell.some(t => t.id === p.id));
-  }
-  async function applyCell(cell, props) {
-    if (mode === 'preview' && props.length) { const ok = await previewBatch(sh, props); props = props.filter(p => ok.has(p.id)); }
+    if (mode === 'preview' && props.length) { const ok = await previewBatch(sh, props, commune.nom); props = props.filter(p => ok.has(p.id)); }
     const writes = db.batch(); let n = 0;
     props.forEach(p => {
       const t = courtMap.get(p.id); if (!t) return;
-      const upd = { name: String(p.name).slice(0, 70), aiRenamedAt: TS(), renamedBy: engine === 'free' ? 'osm2' : 'ia', aiSkipped: FV.delete(), originalName: t.originalName || t.name || '' };
-      ['address', 'city', 'description'].forEach(k => { if (p[k]) upd[k] = String(p[k]).slice(0, 300); });
+      const upd = { name: String(p.name).slice(0, 70), aiRenamedAt: TS(), renamedBy: engine === 'free' ? 'fr-' + (p.source || 'lieux') : 'ia', aiSkipped: FV.delete(), originalName: t.originalName || t.name || '' };
+      ['address', 'city', 'description', 'citycode'].forEach(k => { if (p[k]) upd[k] = String(p[k]).slice(0, 300); });
       if (COURT_OPTS.type.includes(p.type)) upd.type = p.type;
       if (COURT_OPTS.sol.includes(p.sol)) upd.sol = p.sol;
       writes.update(db.collection('terrains').doc(p.id), upd);
       Object.assign(t, upd, { aiRenamedAt: new Date(), aiSkipped: false }); n++;
-      log(`${esc(t.originalName || '—')} → <b>${esc(upd.name)}</b>`);
+      log(`${p.source === 'officiel' ? '🏛️' : '📍'} ${esc(t.originalName || '—')} → <b>${esc(upd.name)}</b> <small style="color:var(--faint)">${esc(commune.nom)}</small>`);
     });
-    cell.filter(t => !props.some(p => p.id === t.id)).forEach(t => { writes.update(db.collection('terrains').doc(t.id), { aiRenamedAt: TS(), aiSkipped: true }); t.aiRenamedAt = new Date(); t.aiSkipped = true; });
+    courts.filter(t => !props.some(p => p.id === t.id)).forEach(t => { writes.update(db.collection('terrains').doc(t.id), { aiRenamedAt: TS(), aiSkipped: true }); t.aiRenamedAt = new Date(); t.aiSkipped = true; });
     await writes.commit();
-    ren.done += cell.length; ren.changed += n; stats(); syncCourtsSoon();
+    ren.done += courts.length; ren.changed += n; stats(); syncCourtsSoon();
+  }
+  /* Un département : ses communes, puis ville par ville */
+  async function doDep(code) {
+    const dep = (await departements()).find(d => d.code === code) || { code, nom: code };
+    cityNow(`<i class="fa-solid fa-map"></i> Département <b>${esc(dep.code)} · ${esc(dep.nom)}</b> : chargement…`);
+    const communes = await jget(`${FR.geo}/departements/${code}/communes?fields=nom,code,codesPostaux,bbox,population`);
+    const boxes = communes.map(c => ({ c, b: bboxOf(c) })).filter(x => x.b);
+    if (!boxes.length) return;
+    const box = { s: Math.min(...boxes.map(x => x.b.s)), n: Math.max(...boxes.map(x => x.b.n)), w: Math.min(...boxes.map(x => x.b.w)), e: Math.max(...boxes.map(x => x.b.e)) };
+    const todo = (await courtsInBox(box)).filter(t => needsRename(t, filter));
+    // commune de chaque terrain : rectangle unique, sinon question exacte au découpage officiel
+    const byCode = new Map();
+    await pool(todo, 8, async t => {
+      const cands = boxes.filter(x => inBox(t, x.b, 0));
+      let c = cands.length === 1 ? cands[0].c : null;
+      if (!c) { try { const r = await communeAt(t.lat, t.lng); if (r && r.departement && r.departement.code === code) c = communes.find(x => x.code === r.code) || r; } catch (_) {} }
+      if (!c) return;
+      if (!byCode.has(c.code)) byCode.set(c.code, { c, list: [] });
+      byCode.get(c.code).list.push(t);
+    });
+    const cities = [...byCode.values()].sort((a, b) => (b.c.population || 0) - (a.c.population || 0));
+    ren.citiesTotal += cities.length; stats();
+    for (const { c, list } of cities) {
+      if (ren.stop) break;
+      try { await doCity(c, list, `${dep.code} · ${dep.nom}`); } catch (e) { log(`<span style="color:var(--red)">${esc(c.nom)} ignorée : ${esc(e.message)}</span>`); }
+      ren.cities++; stats();
+    }
   }
   try {
-    // 3 zones interrogées en parallèle (1 seule en mode aperçu pour valider dans l'ordre)
-    const conc = mode === 'preview' ? 1 : 3;
-    for await (const { list, next } of courtsForScope(scope, city, filter)) {
-      const todo = list.filter(t => needsRename(t, filter));
-      ren.total += todo.length; stats();
-      const cells = cellsOf(todo); let ci = 0;
-      const worker = async () => {
-        while (ci < cells.length && !ren.stop) {
-          const cell = cells[ci++];
-          try { await applyCell(cell, await proposeCell(cell)); }
-          catch (e) { console.warn('zone', e); log(`<span style="color:var(--red)">Zone ignorée : ${esc(e.message)}</span>`); ren.done += cell.length; stats(); }
-        }
-      };
-      await Promise.all(Array.from({ length: Math.min(conc, cells.length) }, worker));
-      if (!ren.stop) next();
+    if (scope === 'city') {
+      const c = target; ren.citiesTotal = 1;
+      const all = await courtsInBox(bboxOf(c) || { s: c.centre.coordinates[1] - .05, n: c.centre.coordinates[1] + .05, w: c.centre.coordinates[0] - .07, e: c.centre.coordinates[0] + .07 });
+      const todo = all.filter(t => needsRename(t, filter)), mine = [];
+      cityNow(`<i class="fa-solid fa-city"></i> <b>${esc(c.nom)}</b> : vérification des limites de la commune…`);
+      await pool(todo, 8, async t => { try { const r = await communeAt(t.lat, t.lng); if (r && r.code === c.code) mine.push(t); } catch (_) {} });
+      if (!mine.length) toast(`Aucun terrain à renommer à ${c.nom}`, 'ℹ️');
+      await doCity(c, mine);
+      ren.cities = 1;
+    } else if (scope === 'dep') {
+      await doDep(target);
+    } else {
+      const deps = await departements();
+      const key = 'cu_ren_dep_' + filter + '_' + engine;
+      for (let i = lsGet(key, 0); i < deps.length && !ren.stop; i++) {
+        await doDep(deps[i].code);
+        if (!ren.stop) lsSet(key, i + 1);
+      }
+      if (!ren.stop) lsSet(key, 0);
     }
-    if (ren.changed) logAction(`${engine === 'free' ? 'OpenStreetMap' : 'IA'} : ${ren.changed} terrains renommés`, engine === 'free' ? '🗺️' : '🤖');
+    if (ren.changed) logAction(`${engine === 'free' ? 'Données officielles' : 'IA'} : ${ren.changed} terrains renommés`, engine === 'free' ? '🏛️' : '🤖');
+    cityNow(ren.stop ? '⏸️ En pause : relance pour reprendre là où tu t’es arrêté.' : '✅ Terminé.');
     toast(ren.stop ? 'Renommage en pause' : `Terminé : ${ren.changed} terrains renommés`, '✨');
   } finally { ren.running = false; ren.stop = false; stats(); try { wake && wake.release(); } catch (e) {} }
 }
-const RENAME_PROMPT = `Tu nommes des terrains de basket de rue en France pour l'app CourtUp. Pour chaque terrain, à partir des tags OpenStreetMap du terrain et du lieu réel qui le contient ou le touche (lieu + type_lieu : park, school, sports_centre…), de la rue, du quartier et de la ville, propose :
-- name : un nom court, naturel et unique, comme les joueurs l'appellent (ex. « City stade du parc de la Mosson », « Playground Jules Ferry », « Terrain de basket de la Croix-Rousse », « Gymnase Léo Lagrange »). Utilise le nom OSM du terrain s'il est bon. Jamais de numéro, jamais « Terrain 123 ». Majuscules françaises correctes.
-- address : « rue, code postal ville » si connu
+const RENAME_PROMPT = `Tu nommes des terrains de basket de rue en France pour l'app CourtUp. Pour chaque terrain tu reçois, si elle existe, la fiche officielle du recensement des équipements sportifs (installation, nom de l'équipement, type, nature, sol, éclairage, adresse) : c'est la source la plus fiable, garde son nom réel. Sinon utilise le lieu proche (parc, école, stade…), le quartier, la rue et la ville. Propose :
+- name : un nom court, naturel et unique, comme les joueurs l'appellent (ex. « City stade du parc de la Mosson », « Playground Jules Ferry », « Terrain de basket du lycée Joffre », « Gymnase Léo Lagrange »). Jamais de numéro seul, jamais « Terrain 123 ». Majuscules françaises correctes (pas tout en majuscules).
+- address : « rue, code postal ville »
 - city
-- type : Extérieur | Intérieur | Couvert | Demi-terrain (indoor=yes ou gymnase → Intérieur ; covered=yes → Couvert ; hoops=1 → Demi-terrain)
-- sol : Bitume | Béton | Parquet | Sol synthétique | Carrelage | Gravier (surface=asphalt→Bitume, concrete→Béton, wood→Parquet, tartan/acrylic/rubber/artificial→Sol synthétique, gravel→Gravier)
-- description : une phrase utile (accès, éclairage si lit=yes, nombre de paniers si hoops connu, environnement)
+- type : Extérieur | Intérieur | Couvert | Demi-terrain
+- sol : Bitume | Béton | Parquet | Sol synthétique | Carrelage | Gravier
+- description : une phrase utile (éclairage, environnement, accès)
 - confidence : 0 à 1
 Réponds UNIQUEMENT par un tableau JSON [{"id","name","address","city","type","sol","description","confidence"}].`;
-function previewBatch(sh, props) {
+function previewBatch(sh, props, city) {
   return new Promise(resolve => {
     const box = $('#rn-preview', sh.el);
-    box.innerHTML = `<div class="ren-prev"><b>Propositions à valider</b>${props.map(p => { const t = courtMap.get(p.id) || {}; return `<label class="ren-row"><input type="checkbox" checked value="${esc(p.id)}"><div><small>${esc(t.name || 'Sans nom')}</small><b>${esc(p.name)}</b><span>${esc([p.address, p.type, p.sol].filter(Boolean).join(' · '))}</span></div></label>`; }).join('')}
+    box.innerHTML = `<div class="ren-prev"><b>${city ? esc(city) + ' : ' : ''}${props.length} proposition${props.length > 1 ? 's' : ''} à valider</b>${props.map(p => { const t = courtMap.get(p.id) || {}; return `<label class="ren-row"><input type="checkbox" checked value="${esc(p.id)}"><div><small>${esc(t.name || 'Sans nom')}</small><b>${esc(p.name)}</b><span>${esc([p.address, p.type, p.sol].filter(Boolean).join(' · '))}</span></div></label>`; }).join('')}
       <div class="dialog-btns"><button class="btn btn-ghost btn-sm" data-r="skip">Ignorer ce lot</button><button class="btn btn-ball btn-sm" data-r="ok">Appliquer la sélection</button></div></div>`;
     box.scrollIntoView({ behavior: 'smooth' });
     box.onclick = e => {
