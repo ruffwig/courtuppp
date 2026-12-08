@@ -260,6 +260,7 @@ function setDot(id, n) {
 /* ───────── Barre du haut (selon l'onglet) ───────── */
 const LOGO = `<span class="logo"><svg viewBox="0 0 64 64"><use href="#ball"/></svg><span class="wordmark">Court<span>Up</span></span></span>`;
 function renderTopbar(view = S.view) {
+  document.body.dataset.view = view; // utilisé par le style (barres en verre selon la page)
   const tb = $('#topbar'); if (!tb) return;
   const tabs = { home: 1, map: 1, shorts: 1, profile: 1 };
   tb.classList.toggle('hide', !tabs[view]);

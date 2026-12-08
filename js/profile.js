@@ -354,7 +354,7 @@ function renderSettings() {
       <button class="set-row" data-act="logout"><span class="si" style="background:var(--faint)"><i class="fa-solid fa-arrow-right-from-bracket"></i></span><span>${S.isGuest ? 'Quitter le mode visiteur' : 'Se déconnecter'}</span></button>
       ${S.isGuest ? '' : `<button class="set-row" data-act="deleteAccount" style="color:var(--red)"><span class="si" style="background:var(--red)"><i class="fa-solid fa-trash"></i></span><span>Supprimer mon compte</span></button>`}
     </div>
-    <p style="text-align:center;color:var(--faint);font-size:12.5px;padding:6px 0 20px">CourtUp v8.2</p>`;
+    <p style="text-align:center;color:var(--faint);font-size:12.5px;padding:6px 0 20px">CourtUp v9</p>`;
   requestAnimationFrame(() => placeInk($('#theme-seg')));
   root.querySelectorAll('[data-pref]').forEach(i => i.addEventListener('change', () => {
     const p = lsGet('cu_prefs', {}); p[i.dataset.pref] = i.checked; lsSet('cu_prefs', p);
@@ -367,7 +367,7 @@ const AV44 = document.createElement('style'); AV44.textContent = '.av-44{width:4
 function applyTheme(t) {
   const dark = t === 'dark' || (t === 'auto' && matchMedia('(prefers-color-scheme: dark)').matches);
   document.documentElement.dataset.theme = dark ? 'dark' : 'light';
-  const m = $('meta[name="theme-color"]'); if (m) m.content = dark ? '#0B0B0B' : '#FFFFFF';
+  const m = $('meta[name="theme-color"]'); if (m) m.content = dark ? '#000000' : '#F2F2F7';
 }
 matchMedia('(prefers-color-scheme: dark)').addEventListener('change', () => { if (localStorage.getItem('cu_theme') === 'auto') applyTheme('auto'); });
 A.setTheme = el => { localStorage.setItem('cu_theme', el.dataset.t); applyTheme(el.dataset.t); setSeg(el.closest('.seg'), el); };

@@ -1,4 +1,14 @@
-# CourtUp v8.2
+# CourtUp v9
+
+**Nouveautés v9 — nouvelle interface « verre »**
+- Style minimaliste inspiré d'Apple : police système (SF sur iPhone/Mac), graisses plus légères, fond noir ou gris clair avec de douces lueurs de couleur.
+- Barre du haut et barre d'onglets en verre dépoli ; la barre d'onglets flotte en capsule, le contenu défile dessous.
+- Cartes, feuilles, dialogues, notifications et discussion en verre ; contrôles segmentés et champs façon iOS ; boutons en capsule.
+- Icônes sobres (glyphe de la couleur d'accent, sans pavé coloré) ; la couleur d'accent n'apparaît que sur les actions principales.
+- Sur les shorts, barres transparentes au-dessus de la vidéo.
+- Respecte le réglage « Réduire la transparence » du téléphone.
+- Tout est dans `css/glass.css` (chargé après `style.css`).
+
 
 **Nouveautés v8.2.3 — renommage ville par ville, données officielles**
 - Le serveur public OpenStreetMap (Overpass) était saturé : le renommeur utilise maintenant les données officielles françaises, rapides et sans clé : recensement des équipements sportifs du ministère des Sports (vrais noms des terrains et city-stades, sol, éclairage, adresse), Base Adresse Nationale, lieux IGN (parc, école, quartier), découpage des communes.
