@@ -29,9 +29,11 @@ function playersAt(t) {
 function initMap() {
   if (map) { setTimeout(() => map.invalidateSize(), 60); return; }
   map = L.map('map', { zoomControl: false, attributionControl: true, preferCanvas: true, tap: true }).setView(S.coords ? [S.coords.lat, S.coords.lng] : CU_CONFIG.defaultCenter, 13);
-  const att = '© <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OSM</a> © <a href="https://carto.com/attributions" target="_blank" rel="noopener">CARTO</a>';
-  tiles.dark = L.tileLayer('https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png', { attribution: att, subdomains: 'abcd', maxZoom: 20 });
-  tiles.light = L.tileLayer('https://{s}.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}{r}.png', { attribution: att, subdomains: 'abcd', maxZoom: 20 });
+  // Fonds Esri « Canvas » : gratuits et sans clé (CARTO exige désormais une clé API)
+  const att = 'Tuiles © <a href="https://www.esri.com" target="_blank" rel="noopener">Esri</a>, HERE, Garmin, © OpenStreetMap';
+  const esri = (name, extra = {}) => L.tileLayer(`https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/${name}/MapServer/tile/{z}/{y}/{x}`, { maxNativeZoom: 16, maxZoom: 19, attribution: att, ...extra });
+  tiles.dark = L.layerGroup([esri('World_Dark_Gray_Base'), esri('World_Dark_Gray_Reference', { attribution: '' })]);
+  tiles.light = L.layerGroup([esri('World_Light_Gray_Base'), esri('World_Light_Gray_Reference', { attribution: '' })]);
   applyMapTheme();
   new MutationObserver(applyMapTheme).observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme'] });
   markerLayer = L.layerGroup().addTo(map);
