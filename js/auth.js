@@ -118,7 +118,14 @@ function showAuth(msg) {
   if (lsGet('cu_open_signup', false)) { localStorage.removeItem('cu_open_signup'); A.authMode($('#auth [data-mode="signup"]')); }
   requestAnimationFrame(() => placeInk($('#auth .seg')));
 }
-auth.onAuthStateChanged(user => {
+// Firebase peut répondre avant que tous les fichiers de l'app soient exécutés :
+// on attend la fin du chargement (DOMContentLoaded arrive après les scripts « defer »).
+function afterLoad(fn) {
+  if (document.readyState !== 'loading' && typeof startApp === 'function') fn();
+  else document.addEventListener('DOMContentLoaded', () => fn(), { once: true });
+}
+auth.onAuthStateChanged(user => afterLoad(() => onAuth(user)));
+function onAuth(user) {
   authResolved = true;
   if (!user) return showAuth();
   S.uid = user.uid;
@@ -133,7 +140,7 @@ auth.onAuthStateChanged(user => {
   startApp();
   // 2) données fraîches en arrière-plan
   refreshMe(user);
-});
+}
 async function refreshMe(user) {
   const withTimeout = (p, ms) => Promise.race([p, new Promise((_, j) => setTimeout(() => j(new Error('délai dépassé')), ms))]);
   try {
