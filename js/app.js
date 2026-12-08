@@ -19,6 +19,7 @@ function startApp() {
   listenCheckins();
   listenCalls();
   renderHub(); loadHubWeather(); homeMapHook();
+  listenTeams(); loadElo();
   loadFeed();
   startAdmin();
 

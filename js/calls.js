@@ -268,6 +268,7 @@ async function startCall(pid, name, av, video = false) {
 window.startCall = startCall;
 
 function incoming(c) {
+  if (isBlocked(c.from)) { db.collection('calls').doc(c.id).update({ status: 'declined', endedAt: TS() }).catch(() => {}); return; }
   Object.assign(call, { id: c.id, role: 'callee', peer: { id: c.from, name: c.fromName, avatar: c.fromAvatar }, startedAt: 0, ending: false, offer: c.offer, facing: 'user', handledRestart: 0, quality: 'good' });
   prevStats = null;
   call.el = callUI(call.peer, 'Appel entrant…');

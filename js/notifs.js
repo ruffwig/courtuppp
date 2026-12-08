@@ -38,7 +38,7 @@ function listenNotifs() {
   const unsub = db.collection('notifications').where('toId', '==', S.uid).limit(150).onSnapshot(snap => {
     const prev = new Set(S.notifs.map(n => n.id));
     const hideFriends = lsGet('cu_prefs', {}).nFriends === false;
-    S.notifs = snap.docs.map(d => ({ id: d.id, ...d.data({ serverTimestamps: 'estimate' }) })).filter(n => !(hideFriends && n.type === 'friend_post'))
+    S.notifs = snap.docs.map(d => ({ id: d.id, ...d.data({ serverTimestamps: 'estimate' }) })).filter(n => !(hideFriends && n.type === 'friend_post') && !isBlocked(n.fromId))
       .sort((a, b) => (toDate(b.createdAt) || 0) - (toDate(a.createdAt) || 0));
     const unread = S.notifs.filter(n => !n.read).length;
     setDot('notif-count', unread);

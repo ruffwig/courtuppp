@@ -1,4 +1,12 @@
-# CourtUp v10
+# CourtUp v11
+
+**Nouveautés v11 — fonctionnalités poussées**
+- **Score des matchs et cote** : une fois l'heure du match passée, l'organisateur (ou un admin) touche « Saisir le score », répartit les joueurs en Équipe A / Équipe B et entre le score. Chaque joueur gagne ou perd des points de **cote** (système Elo, départ à 1000, plus de points en jeu sur les 10 premiers matchs, écart de score pris en compte). Le score final s'affiche sur la carte et la fiche du match ; les joueurs sont prévenus et peuvent le **contester** (signalement aux admins).
+- **Paliers de cote** : Bronze, Argent, Or, Platine, Diamant, affichés sur chaque profil.
+- **Classement refait** : par **Cote** ou par **XP**, et pour **Tous**, **Mes abonnements** ou **Ma ville**.
+- **Équipes** (Communauté → Équipes) : créer son équipe (nom, sigle de 2 à 4 lettres, couleur, ville, ouverte ou sur invitation), la rejoindre, la quitter, discussion d'équipe, cote moyenne, et **« Défier une équipe »** qui prépare un match « ARC vs XYZ ». Le sigle de l'équipe apparaît à côté du nom des joueurs.
+- **Bloquer un joueur** (menu « … » de son profil) : ses publications, shorts, stories, messages, appels et notifications disparaissent, et il ne peut plus t'écrire ni t'appeler (vérifié aussi côté serveur). Réglages → « Joueurs bloqués » pour débloquer.
+- **Conditions d'utilisation** : case à cocher obligatoire à l'inscription (tolérance zéro pour les contenus choquants et le harcèlement), fenêtre d'acceptation pour les comptes existants, consultables dans les Réglages. C'est exigé par Apple et Google pour les apps avec contenus publiés par les utilisateurs.
 
 **Nouveautés v10 — navigation repensée, app stable et adaptative**
 - **Barre du bas** : Accueil · **Communauté** · ＋ · **Activité** · Profil. L'onglet Terrains disparaît du bas.

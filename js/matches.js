@@ -39,7 +39,7 @@ function matchHTML(m) {
       <div style="flex:1;min-width:0"><div class="match-title">${esc(m.title || 'Match')}</div>
         <div class="match-meta"><span class="tag"><i class="fa-regular fa-clock"></i> ${esc(whenLabel(m))}</span>
         <span class="tag"><i class="fa-solid fa-location-dot"></i> ${esc(m.loc || 'Lieu à confirmer')}${dist ? ' (' + dist + ')' : ''}</span>
-        ${m.level ? `<span class="tag tag-court">${esc(m.level)}</span>` : ''}</div></div></div>
+        ${m.level ? `<span class="tag tag-court">${esc(m.level)}</span>` : ''}${m.result ? `<span class="tag tag-green"><i class="fa-solid fa-flag-checkered"></i> ${m.result.scoreA} – ${m.result.scoreB}</span>` : ''}</div></div></div>
     <div class="match-foot">
       <div class="stack">${ids.slice(0, 5).map((id, i) => avatar(names[i] || '?', (S.playersById[id] || {}).avatarUrl, id)).join('')}</div>
       <div class="slots">${ids.length}/${max} joueurs${full ? ', complet' : ''}<div class="slots-bar"><i style="width:${pct}%"></i></div></div>
@@ -178,11 +178,14 @@ A.openMatch = (el, e) => {
     title: m.title || 'Match',
     body: `<div class="match-meta" style="margin-top:0"><span class="tag tag-ball">${esc(matchFormat(m))}</span><span class="tag"><i class="fa-regular fa-clock"></i> ${esc(whenLabel(m))}</span><span class="tag"><i class="fa-solid fa-hourglass-half"></i> ${m.duration || 60} min</span>${m.level ? `<span class="tag tag-court">${esc(m.level)}</span>` : ''}</div>
       <div class="spec" style="margin-top:12px;display:flex;align-items:center;gap:10px"><i class="fa-solid fa-location-dot" style="color:var(--ball)"></i><div style="flex:1"><small>Lieu</small><b>${esc(m.loc || 'À confirmer')}</b></div>${m.courtId ? `<button class="btn btn-ghost btn-xs" data-m="court">Voir</button>` : ''}</div>
+      ${m.result ? `<div class="res-final"><small>Score final</small><b>${m.result.scoreA} – ${m.result.scoreB}</b></div>` : ''}
       ${m.notes ? `<p style="margin-top:12px;white-space:pre-wrap">${esc(m.notes)}</p>` : ''}
       <h3 style="margin:18px 0 6px">Joueurs (${ids.length}/${max})</h3>
       ${(m.waitIds || []).length ? `<p class="muted-sm" style="margin:-2px 0 8px">${plural(m.waitIds.length, 'joueur')} en liste d'attente${(m.waitIds || []).includes(S.uid) ? ` · tu es ${m.waitIds.indexOf(S.uid) + 1}ᵉ` : ''}</p>` : ''}
       <div style="margin:0 -18px">${ids.map((id, i) => `<div class="row" data-act="openProfile" data-id="${esc(id)}">${avatar(names[i], (S.playersById[id] || {}).avatarUrl, id)}<div class="row-main"><b>${esc(names[i] || (S.playersById[id] || {}).name || 'Joueur')}</b><small>${id === m.creatorId ? 'Organisateur' : 'Inscrit'}</small></div></div>`).join('')}</div>`,
     foot: `${joined || mine ? `<button class="btn btn-ghost" data-m="chat"><i class="fa-solid fa-comments"></i> Discussion</button>` : ''}
+      ${(mine || S.isAdmin) && !m.result && matchWhen(m) && matchWhen(m) <= new Date() ? `<button class="btn btn-ball" data-m="score"><i class="fa-solid fa-flag-checkered"></i> Saisir le score</button>` : ''}
+      ${m.result && joined && !mine ? `<button class="btn btn-ghost" data-m="contest" style="flex:0 0 auto" aria-label="Contester le score"><i class="fa-solid fa-scale-balanced"></i></button>` : ''}
       ${mine || S.isAdmin ? `<button class="btn btn-danger" data-m="delete" style="flex:0 0 auto"><i class="fa-solid fa-trash"></i></button>` : ''}
       ${joined && !mine ? `<button class="btn btn-ghost" data-m="leave">Me désinscrire</button>` : ''}
       ${joined || mine ? `<button class="btn btn-ghost" data-m="mute" style="flex:0 0 auto" aria-label="Notifications du match"><i class="fa-solid ${(m.mutedBy || []).includes(S.uid) ? 'fa-bell-slash' : 'fa-bell'}"></i></button>` : ''}
@@ -196,6 +199,8 @@ A.openMatch = (el, e) => {
     if (k === 'join') { sh.close(); A.joinMatch({ dataset: { id: m.id }, innerHTML: '', disabled: false }); }
     if (k === 'leave') { sh.close(); leaveMatch(m); }
     if (k === 'wait') { sh.close(); A.waitMatch({ dataset: { id: m.id } }); }
+    if (k === 'score') { sh.close(); A.matchResult({ dataset: { id: m.id } }); }
+    if (k === 'contest') { sh.close(); report('match', m.id, (m.title || 'Match') + ' (score contesté)'); }
     if (k === 'unwait') { sh.close(); unwaitMatch(m); }
     if (k === 'chat') { sh.close(); openCourtChat('match_' + m.id, m.title || 'Match', true); }
     if (k === 'mute') toggleMatchMute(m);

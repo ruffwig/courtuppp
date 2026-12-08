@@ -225,6 +225,9 @@ window.addEventListener('resize', debounce(() => { $$('.seg').forEach(placeInk);
 
 /* ───────── Navigation entre vues ───────── */
 const VIEW_HOOKS = {};
+/** Joueur bloqué par moi (ses contenus et messages sont masqués) */
+const isBlocked = uid => !!(uid && S.me && (S.me.blocked || []).includes(uid));
+window.isBlocked = isBlocked;
 
 /* ───────── Modules chargés à la demande (plus léger au démarrage) ─────────
    admin + ai : seulement pour les admins · beats : stories en musique · moderation : médias du chat */
@@ -282,7 +285,7 @@ function go(view, fromHistory = false) {
   VIEW_HOOKS[view] && VIEW_HOOKS[view]();
 }
 /* Onglets du bas : Accueil · Communauté (shorts, messages, joueurs, matchs) · Activité · Profil */
-const COMM_VIEWS = ['shorts', 'messages', 'matches'];
+const COMM_VIEWS = ['shorts', 'messages', 'matches', 'teams'];
 const ROOT_VIEWS = ['home', 'profile', 'notifs', ...COMM_VIEWS];
 function goCommunity(k) {
   k = k || lsGet('cu_comm', 'shorts');
@@ -316,7 +319,7 @@ function renderTopbar(view = S.view) {
   const comm = COMM_VIEWS.includes(view);
   document.body.classList.toggle('in-comm', comm);
   const tb = $('#topbar'); if (!tb) return;
-  const shown = { home: 1, map: 1, profile: 1, shorts: 1, messages: 1, matches: 1 };
+  const shown = { home: 1, map: 1, profile: 1, shorts: 1, messages: 1, matches: 1, teams: 1 };
   tb.classList.toggle('hide', !shown[view]);
   if (!shown[view]) return;
   const dot = id => `<span class="dot-count" data-dot="${id}"></span>`;
@@ -331,8 +334,9 @@ function renderTopbar(view = S.view) {
     const k = view === 'messages' ? (typeof msgTab !== 'undefined' && msgTab === 'players' ? 'players' : 'messages') : view;
     c = '<span class="tb-title">Communauté</span>';
     r = (view === 'shorts' ? `<button class="icon-btn" data-act="newShort" aria-label="Publier un short"><i class="fa-solid fa-video"></i></button>`
-      : view === 'matches' ? `<button class="icon-btn" data-act="openCreateMatch" aria-label="Créer un match"><i class="fa-solid fa-plus"></i></button>` : '') + search;
-    const pills = [['shorts', 'Shorts', ''], ['messages', 'Messages', 'msg-count'], ['players', 'Joueurs', ''], ['matches', 'Matchs', '']];
+      : view === 'matches' ? `<button class="icon-btn" data-act="openCreateMatch" aria-label="Créer un match"><i class="fa-solid fa-plus"></i></button>`
+      : view === 'teams' && typeof teamOf === 'function' && !teamOf(S.uid) ? `<button class="icon-btn" data-act="createTeam" aria-label="Créer une équipe"><i class="fa-solid fa-plus"></i></button>` : '') + search;
+    const pills = [['shorts', 'Shorts', ''], ['messages', 'Messages', 'msg-count'], ['players', 'Joueurs', ''], ['matches', 'Matchs', ''], ['teams', 'Équipes', '']];
     tb.dataset.seg = '1';
     $('#tb-seg') || tb.insertAdjacentHTML('beforeend', '<div class="tb-seg" id="tb-seg" role="tablist"></div>');
     $('#tb-seg').innerHTML = pills.map(([key, lab, d]) => `<button class="comm-pill ${key === k ? 'on' : ''}" role="tab" aria-selected="${key === k}" data-act="comm" data-k="${key}">${lab}${d ? dot(d) : key === 'matches' ? '<span class="dot-count" data-nb="matches"></span>' : ''}</button>`).join('');
@@ -436,9 +440,10 @@ function notifyFollowers(kind, extra = {}) {
   lsSet(key, Date.now());
   const [verb] = FRIEND_KIND[kind] || ['a publié'];
   const list = [...ids].slice(0, 400);
-  for (let i = 0; i < list.length; i += 400) {
+  // lots de 10 : les règles vérifient pour chaque destinataire qu'il ne m'a pas bloqué (20 lectures max par lot)
+  for (let i = 0; i < list.length; i += 10) {
     const b = db.batch();
-    list.slice(i, i + 400).forEach(toId => b.set(db.collection('notifications').doc(), {
+    list.slice(i, i + 10).forEach(toId => b.set(db.collection('notifications').doc(), {
       toId, fromId: S.uid, fromName: S.name, fromAvatar: S.avatar || '', read: false, seen: false, createdAt: TS(),
       type: 'friend_post', kind, title: S.name + ' ' + verb, ...extra
     }));

@@ -16,8 +16,8 @@
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&family=Poppins:ital,wght@1,800;1,900&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.2/css/all.min.css">
 <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
-<link rel="stylesheet" href="./css/style.css?v=10.0.0">
-<link rel="stylesheet" href="./css/glass.css?v=10.0.0">
+<link rel="stylesheet" href="./css/style.css?v=11.0.0">
+<link rel="stylesheet" href="./css/glass.css?v=11.0.0">
 <script>
   // Thème appliqué avant le rendu pour éviter le flash
   (function(){try{var t=localStorage.getItem('cu_theme')||'dark';var d=t==='dark'||(t==='auto'&&matchMedia('(prefers-color-scheme: dark)').matches);document.documentElement.dataset.theme=d?'dark':'light';var a=localStorage.getItem('cu_accent');if(a)document.documentElement.style.setProperty('--ball',a);}catch(e){}})();
@@ -55,6 +55,7 @@
         <label class="field signup-only"><span>Pseudo</span><input id="auth-pseudo" autocomplete="nickname" maxlength="24" placeholder="Ton blaze sur le terrain"></label>
         <label class="field"><span>Email</span><input id="auth-email" type="email" autocomplete="email" placeholder="toi@exemple.fr"></label>
         <label class="field"><span>Mot de passe</span><input id="auth-pass" type="password" autocomplete="current-password" placeholder="6 caractères minimum"></label>
+        <label class="terms-check signup-only"><input type="checkbox" id="auth-terms"><span>J'accepte les <button type="button" class="link-btn" data-act="openTerms">conditions d'utilisation</button> : tolérance zéro pour les contenus choquants et les comportements abusifs.</span></label>
         <p id="auth-err" class="form-err" role="alert"></p>
         <button class="btn btn-ball btn-block" id="auth-submit" type="submit"><span>Se connecter</span></button>
       </form>
@@ -170,6 +171,11 @@
       </div>
     </section>
 
+    <!-- ÉQUIPES -->
+    <section class="view" id="v-teams">
+      <div class="scroll"><div id="teams-root" style="padding:4px 16px 0"></div></div>
+    </section>
+
     <!-- NOTIFICATIONS -->
     <section class="view" id="v-notifs">
       <div class="scroll">
@@ -240,17 +246,18 @@
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore-compat.js" defer></script>
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-storage-compat.js" defer></script>
 <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" defer></script>
-<script src="./js/config.js?v=10.0.0" defer></script>
-<script src="./js/core.js?v=10.0.0" defer></script>
-<script src="./js/auth.js?v=10.0.0" defer></script>
-<script src="./js/feed.js?v=10.0.0" defer></script>
-<script src="./js/map.js?v=10.0.0" defer></script>
-<script src="./js/matches.js?v=10.0.0" defer></script>
-<script src="./js/messages.js?v=10.0.0" defer></script>
-<script src="./js/profile.js?v=10.0.0" defer></script>
-<script src="./js/notifs.js?v=10.0.0" defer></script>
-<script src="./js/hub.js?v=10.0.0" defer></script>
-<script src="./js/calls.js?v=10.0.0" defer></script>
-<script src="./js/app.js?v=10.0.0" defer></script>
+<script src="./js/config.js?v=11.0.0" defer></script>
+<script src="./js/core.js?v=11.0.0" defer></script>
+<script src="./js/auth.js?v=11.0.0" defer></script>
+<script src="./js/feed.js?v=11.0.0" defer></script>
+<script src="./js/map.js?v=11.0.0" defer></script>
+<script src="./js/matches.js?v=11.0.0" defer></script>
+<script src="./js/messages.js?v=11.0.0" defer></script>
+<script src="./js/profile.js?v=11.0.0" defer></script>
+<script src="./js/notifs.js?v=11.0.0" defer></script>
+<script src="./js/pro.js?v=11.0.0" defer></script>
+<script src="./js/hub.js?v=11.0.0" defer></script>
+<script src="./js/calls.js?v=11.0.0" defer></script>
+<script src="./js/app.js?v=11.0.0" defer></script>
 </body>
 </html>

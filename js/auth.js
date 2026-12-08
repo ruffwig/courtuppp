@@ -38,6 +38,7 @@ async function submitAuth(e) {
   if (!email || !pass) return err.textContent = 'Renseigne ton email et ton mot de passe.';
   if (pass.length < 6) return err.textContent = 'Le mot de passe doit faire 6 caractères minimum.';
   if (authMode === 'signup' && isOffensive(pseudo)) return err.textContent = 'Ce pseudo contient un mot interdit.';
+  if (authMode === 'signup' && !$('#auth-terms').checked) return err.textContent = "Accepte les conditions d'utilisation pour créer ton compte.";
   btnBusy(btn, true, authMode === 'login' ? 'Connexion…' : 'Création…');
   try {
     if (authMode === 'signup') {
@@ -47,7 +48,7 @@ async function submitAuth(e) {
       await db.collection('players').doc(uid).set({
         id: uid, name: pseudo, email, level: 'Rookie', position: 'Meneur (PG)', city: '', bio: '',
         avatarUrl: '', online: true, xp: 0, followers: [], following: [],
-        createdAt: TS(), lastSeen: TS()
+        createdAt: TS(), lastSeen: TS(), termsVersion: TERMS_VERSION, acceptedTermsAt: TS()
       }, { merge: true });
       await db.collection('userStats').doc(uid).set({ xp: 0, games: 0, wins: 0, msgCount: 0, courtCount: 0 }, { merge: true });
       db.collection('emailQueue').add({ to: email, subject: 'Bienvenue sur CourtUp, ' + pseudo + ' !', template: 'welcome', name: pseudo, sentAt: TS(), status: 'pending' }).catch(() => {});
@@ -153,6 +154,8 @@ async function refreshMe(user) {
     if (p && p.banned) { await auth.signOut(); return showAuth('Ce compte a été suspendu. Contacte ' + CU_CONFIG.supportEmail + '.'); }
     if (p) { applyMe(p); lsSet('cu_me_' + S.uid, { name: p.name, avatarUrl: p.avatarUrl, following: p.following || [], followers: p.followers || [], savedPosts: p.savedPosts || [], savedCourts: p.savedCourts || [], city: p.city, position: p.position, bio: p.bio, coverUrl: p.coverUrl, badges: p.badges || [] }); }
     else if (!S.isGuest) await db.collection('players').doc(S.uid).set({ id: S.uid, name: S.name, email: S.email, level: 'Rookie', xp: 0, createdAt: TS() }, { merge: true }).catch(() => {});
+    // conditions d'utilisation : à accepter une fois (comptes créés avant leur ajout)
+    if (!S.isGuest && p && (p.termsVersion || 0) < TERMS_VERSION) setTimeout(() => askTerms(), 600);
     // premier lancement : accueil en 4 étapes (ville, jeu, terrains, notifications)
     if (!S.isGuest && !(p && p.onboarded) && !(p && p.city && p.skill) && !lsGet('cu_onb_' + S.uid, 0)) setTimeout(() => need('onboard').then(() => openOnboarding()).catch(() => {}), 900);
     if (stSnap && stSnap.exists) { Object.assign(S.stats, stSnap.data()); }

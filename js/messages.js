@@ -42,7 +42,7 @@ function playerRow(p) {
 function renderPlayers() {
   const el = $('#player-list'); if (!el) return;
   const q = ($('#player-search').value || '').trim().toLowerCase();
-  let list = S.players.slice();
+  let list = S.players.filter(p => !isBlocked(p.id));
   if (playerFilter === 'online') list = list.filter(isOnline);
   if (playerFilter === 'following') list = list.filter(p => S.following.has(p.id));
   if (playerFilter === 'near') {
@@ -88,7 +88,7 @@ function renderConvs() {
   const q = ($('#conv-search') && $('#conv-search').value || '').trim().toLowerCase();
   const bot = `<div class="row" data-act="openBot"><span class="av bot-av">🤖</span><div class="row-main"><b>Assistant CourtUp <span class="badge-ia">Aide</span></b><small>Une question sur l'appli ? Demande ici.</small></div></div>`;
   if (S.isGuest) { el.innerHTML = bot + `<div class="empty"><div class="empty-ico">💬</div><b>Messagerie réservée aux membres</b>Crée un compte pour discuter avec les joueurs.<br><button class="btn btn-ball btn-sm" data-act="logout">Créer un compte</button></div>`; return; }
-  let list = S.convs.map(c => {
+  let list = S.convs.filter(c => !isBlocked((c.members || []).find(m => m !== S.uid))).map(c => {
     const pid = (c.members || []).find(m => m !== S.uid) || '';
     const p = S.playersById[pid] || {};
     return { c, pid, name: p.name || (c.names || {})[pid] || 'Joueur', av: p.avatarUrl || (c.avatars || {})[pid] || '', online: isOnline(p) };
@@ -181,6 +181,7 @@ function teardownChat() {
 
 /* Discussion privée */
 function openChat(pid, name, av) {
+  if (isBlocked(arguments[0])) { toast('Tu as bloqué ce joueur : débloque-le depuis son profil pour lui écrire', '🚫'); return; }
   if (!pid) return;
   if (pid === S.uid) return toast("C'est toi !", '🙃');
   if (!requireAccount('envoyer des messages')) return;

@@ -11,6 +11,11 @@ service cloud.firestore {
     function signedIn() { return request.auth != null; }
     function isMember() { return signedIn() && request.auth.token.firebase.sign_in_provider != 'anonymous'; }
     function me() { return request.auth.uid; }
+    // vrai si `uid` m'a bloqué (ses messages, appels et notifications me sont alors refusés)
+    function blockedBy(uid) {
+      return uid is string && uid != '' && exists(/databases/$(database)/documents/players/$(uid))
+        && me() in get(/databases/$(database)/documents/players/$(uid)).data.get('blocked', []);
+    }
     function isAdmin() {
       return signedIn() && (
         exists(/databases/$(database)/documents/admins/$(request.auth.uid)) ||
@@ -124,7 +129,7 @@ service cloud.firestore {
       allow list: if isMember() && me() in resource.data.members;
       match /messages/{mid} {
         allow read: if isMember() && me() in cid.split('_');
-        allow create: if active() && me() in cid.split('_') && request.resource.data.from == me();
+        allow create: if active() && me() in cid.split('_') && request.resource.data.from == me() && !blockedBy(request.resource.data.get('to', ''));
         allow delete: if (isMember() && resource.data.from == me()) || isAdmin();
       }
     }
@@ -141,7 +146,7 @@ service cloud.firestore {
     match /calls/{callId} {
       function inCall(d) { return signedIn() && (d.from == me() || d.to == me()); }
       allow read: if inCall(resource.data);
-      allow create: if active() && request.resource.data.from == me();
+      allow create: if active() && request.resource.data.from == me() && !blockedBy(request.resource.data.to);
       allow update: if inCall(resource.data);
       match /{side}/{cand} {
         allow read, create: if signedIn() && side in ['callerCandidates', 'calleeCandidates']
@@ -158,7 +163,7 @@ service cloud.firestore {
     // ── Notifications ──
     match /notifications/{id} {
       allow read: if signedIn() && resource.data.toId == me();
-      allow create: if active() && (request.resource.data.fromId == me() || (isAdmin() && request.resource.data.fromId == 'system'));
+      allow create: if active() && ((request.resource.data.fromId == me() && !blockedBy(request.resource.data.toId)) || (isAdmin() && request.resource.data.fromId == 'system'));
       allow update: if signedIn() && resource.data.toId == me() && onlyChanged(['read', 'seen']);
       allow delete: if isAdmin() || (signedIn() && resource.data.toId == me());
     }
@@ -176,7 +181,25 @@ service cloud.firestore {
     }
 
     // ── Anciennes collections (lecture seule) ──
-    match /matchResults/{id} { allow read: if signedIn(); }
+    // Scores des matchs : saisis une seule fois par l'organisateur (id = id du match)
+    match /matchResults/{id} {
+      allow read: if signedIn();
+      allow create: if active() && request.resource.data.by == me() && request.resource.data.matchId == id
+        && get(/databases/$(database)/documents/matches/$(id)).data.creatorId == me();
+      allow update, delete: if isAdmin();
+    }
+    // Équipes : le capitaine gère tout ; les autres ne peuvent qu'entrer (si ouvert) ou sortir eux-mêmes
+    match /teams/{id} {
+      allow read: if signedIn();
+      allow create: if active() && request.resource.data.ownerId == me() && request.resource.data.memberIds.hasOnly([me()]);
+      allow update: if isAdmin() || (signedIn() && resource.data.ownerId == me())
+        || (active() && onlyChanged(['memberIds', 'memberNames'])
+            && request.resource.data.memberIds.toSet().difference(resource.data.memberIds.toSet())
+                 .union(resource.data.memberIds.toSet().difference(request.resource.data.memberIds.toSet())).hasOnly([me()])
+            && (resource.data.get('open', true) == true || !(me() in request.resource.data.memberIds))
+            && request.resource.data.memberIds.size() <= 15);
+      allow delete: if isAdmin() || (signedIn() && resource.data.ownerId == me());
+    }
     match /basket_news/{id} { allow read: if signedIn(); }
   }
 }

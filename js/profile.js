@@ -52,10 +52,10 @@ async function openProfile(pid) {
       <div class="prof-top-btns"><button class="icon-btn" data-p="menu" aria-label="Options"><i class="fa-solid fa-ellipsis"></i></button><button class="icon-btn" data-p="close" aria-label="Fermer"><i class="fa-solid fa-xmark"></i></button></div></div>
     <div class="prof-id">
       <div class="prof-av" data-p="zoom">${avatar(p.name, p.avatarUrl, pid)}${isOnline(p) ? '<i class="online-dot" style="width:22px;height:22px;right:8px;bottom:8px;border-width:4px"></i>' : ''}</div>
-      <div class="prof-name">${esc(p.name || 'Joueur')}</div>
+      <div class="prof-name">${esc(p.name || 'Joueur')}${teamTagOf(pid)}</div>
       <div class="prof-handle">${esc(subOf(p))}${isOnline(p) ? ' · en ligne' : toDate(p.lastSeen) ? ' · vu il y a ' + relTime(p.lastSeen) : ''}</div>
       ${p.bio ? `<div class="prof-bio">${linkify(p.bio)}</div>` : ''}
-      <div class="prof-tags"><span class="tag tag-ball">${lv.ico} ${esc(lv.name)}</span>${p.skill ? `<span class="tag">${esc(p.skill)}</span>` : ''}${p.lastCourt ? `<span class="tag"><i class="fa-solid fa-basketball"></i> ${esc(p.lastCourt)}</span>` : ''}${BADGES.filter(b => (p.badges || []).includes(b.id)).map(b => `<span class="tag" title="${esc(b.desc)}">${b.ico} ${esc(b.name)}</span>`).join('')}</div>
+      <div class="prof-tags">${eloTag(pid)}<span class="tag tag-ball">${lv.ico} ${esc(lv.name)}</span>${p.skill ? `<span class="tag">${esc(p.skill)}</span>` : ''}${p.lastCourt ? `<span class="tag"><i class="fa-solid fa-basketball"></i> ${esc(p.lastCourt)}</span>` : ''}${BADGES.filter(b => (p.badges || []).includes(b.id)).map(b => `<span class="tag" title="${esc(b.desc)}">${b.ico} ${esc(b.name)}</span>`).join('')}</div>
     </div>
     <div class="prof-counts"><button data-p="posts"><b id="pp-posts">—</b><small>Posts</small></button><button data-p="followers"><b id="pp-followers">${followers}</b><small>Abonnés</small></button><button data-p="following"><b>${following}</b><small>Abonnements</small></button></div>
     ${S.isGuest ? '' : `<div class="prof-btns"><button class="btn ${f ? 'btn-ghost' : 'btn-ball'}" data-act="follow" data-id="${esc(pid)}" data-name="${esc(p.name || '')}">${f ? '<i class="fa-solid fa-user-check"></i> Suivi' : '<i class="fa-solid fa-user-plus"></i> Suivre'}</button><button class="btn btn-ghost" data-p="dm"><i class="fa-regular fa-comment"></i> Message</button></div>`}
@@ -75,11 +75,13 @@ async function openProfile(pid) {
       const m = sheet({ title: p.name || 'Joueur', body: `<div class="menu-list">
         <button class="menu-item" data-m="share"><span class="mi" style="background:var(--court)"><i class="fa-regular fa-paper-plane"></i></span>Partager le profil</button>
         <button class="menu-item" data-m="report"><span class="mi" style="background:var(--yellow)"><i class="fa-solid fa-flag"></i></span>Signaler ce joueur</button>
+        <button class="menu-item" data-m="block"><span class="mi" style="background:var(--red)"><i class="fa-solid fa-ban"></i></span>${isBlocked(pid) ? 'Débloquer ce joueur' : 'Bloquer ce joueur'}</button>
         ${S.isAdmin ? `<button class="menu-item" data-m="admin"><span class="mi" style="background:var(--red)"><i class="fa-solid fa-shield-halved"></i></span>Modérer (admin)</button>` : ''}</div>` });
       m.body.addEventListener('click', async ev => {
         const x = ev.target.closest('[data-m]'); if (!x) return; m.close();
         if (x.dataset.m === 'share') { const t = `${p.name} sur CourtUp 🏀`; try { navigator.share ? await navigator.share({ text: t, url: location.href }) : (await navigator.clipboard.writeText(t), toast('Copié', '📋')); } catch (er) {} }
         if (x.dataset.m === 'report') report('player', pid, p.name);
+        if (x.dataset.m === 'block') { const ok = await toggleBlock(pid, p.name); if (ok && isBlocked(pid)) sh.close(); }
         if (x.dataset.m === 'admin') { sh.close(); loadAdmin().then(() => adminPlayerActions(pid)); }
       });
     }
@@ -166,10 +168,10 @@ function renderMyProfile() {
     <div class="prof-cover" style="${coverStyle(me)}">${S.isGuest ? '' : '<button class="cover-btn" data-act="changeCover" aria-label="Modifier la bannière"><i class="fa-solid fa-pen"></i> Bannière</button>'}</div>
     <div class="prof-id">
       <button class="prof-av" data-act="changeAvatar" aria-label="Changer la photo">${avatar(S.name, S.avatar, S.uid)}${S.isGuest ? '' : '<span class="cam"><i class="fa-solid fa-camera"></i></span>'}</button>
-      <div class="prof-name">${esc(S.name)}</div>
+      <div class="prof-name">${esc(S.name)}${teamTagOf(S.uid)}</div>
       <div class="prof-handle">${esc(S.isGuest ? 'Visiteur' : subOf(me))}</div>
       ${me.bio ? `<div class="prof-bio" data-act="editProfile">${linkify(me.bio)}</div>` : S.isGuest ? '' : `<div class="prof-bio empty-bio" data-act="editProfile">Ajoute une bio : ton style de jeu, ton terrain préféré…</div>`}
-      ${S.isAdmin ? '<div class="prof-tags"><span class="tag tag-red"><i class="fa-solid fa-shield-halved"></i> Admin</span></div>' : ''}
+      <div class="prof-tags">${S.isGuest ? '' : eloTag(S.uid)}${S.isAdmin ? '<span class="tag tag-red"><i class="fa-solid fa-shield-halved"></i> Admin</span>' : ''}</div>
     </div>
     <div class="prof-counts"><button data-act="scrollGrid"><b id="mp-posts">—</b><small>Posts</small></button><button data-act="myFollows" data-k="followers"><b>${(me.followers || []).length}</b><small>Abonnés</small></button><button data-act="myFollows" data-k="following"><b>${S.following.size}</b><small>Abonnements</small></button></div>
     ${S.isGuest ? `<div class="prof-btns"><button class="btn btn-ball" data-act="logout">Créer un compte</button></div>` : `<div class="prof-btns"><button class="btn btn-ghost" data-act="editProfile">Modifier le profil</button></div>`}
@@ -335,6 +337,8 @@ function renderSettings() {
     <div class="set-group" style="margin-top:10px">
       <div class="set-row"><span class="si" style="background:#5E5CE6"><i class="fa-solid fa-mobile-screen-button"></i></span><span>Vibrations<small>Petit retour au toucher (Android)</small></span>${sw('haptics')}</div>
       ${typeof canInstall === 'function' && canInstall() ? `<button class="set-row" data-act="installApp"><span class="si" style="background:var(--ball)"><i class="fa-solid fa-download"></i></span><span>Installer l'application<small>Sur l'écran d'accueil, en plein écran</small></span><i class="fa-solid fa-chevron-right"></i></button>` : ''}
+      <button class="set-row" data-act="blockedList"><span class="si" style="background:var(--red)"><i class="fa-solid fa-ban"></i></span><span>Joueurs bloqués<small>${(S.me.blocked || []).length ? plural((S.me.blocked || []).length, 'joueur') : 'Aucun'}</small></span><i class="fa-solid fa-chevron-right"></i></button>
+      <button class="set-row" data-act="openTerms"><span class="si" style="background:#8E8E93"><i class="fa-solid fa-scale-balanced"></i></span><span>Conditions d'utilisation</span><i class="fa-solid fa-chevron-right"></i></button>
       <button class="set-row" data-act="replayOnboarding"><span class="si" style="background:#30B0C7"><i class="fa-solid fa-wand-magic-sparkles"></i></span><span>Refaire la présentation<small>Ville, poste, niveau, terrains favoris</small></span><i class="fa-solid fa-chevron-right"></i></button>
     </div>
     <div class="set-title">Confidentialité</div>
@@ -359,7 +363,7 @@ function renderSettings() {
       <button class="set-row" data-act="logout"><span class="si" style="background:var(--faint)"><i class="fa-solid fa-arrow-right-from-bracket"></i></span><span>${S.isGuest ? 'Quitter le mode visiteur' : 'Se déconnecter'}</span></button>
       ${S.isGuest ? '' : `<button class="set-row" data-act="deleteAccount" style="color:var(--red)"><span class="si" style="background:var(--red)"><i class="fa-solid fa-trash"></i></span><span>Supprimer mon compte</span></button>`}
     </div>
-    <p style="text-align:center;color:var(--faint);font-size:12.5px;padding:6px 0 20px">CourtUp v10</p>`;
+    <p style="text-align:center;color:var(--faint);font-size:12.5px;padding:6px 0 20px">CourtUp v11</p>`;
   requestAnimationFrame(() => placeInk($('#theme-seg')));
   root.querySelectorAll('[data-pref]').forEach(i => i.addEventListener('change', () => {
     const p = lsGet('cu_prefs', {}); p[i.dataset.pref] = i.checked; lsSet('cu_prefs', p);

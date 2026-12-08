@@ -107,6 +107,7 @@ function loadFeed() {
       const id = ch.doc.id; const p = ch.doc.data({ serverTimestamps: 'estimate' });
       postCache[id] = p;
       if (p.type === 'short') return;
+      if (isBlocked(p.authorId)) { const n = nodes[id]; if (n) { n.remove(); delete nodes[id]; } return; }
       if (ch.type === 'removed') { const n = nodes[id]; if (n) { n.style.transition = 'opacity .3s,transform .3s'; n.style.opacity = 0; n.style.transform = 'scale(.97)'; setTimeout(() => n.remove(), 300); delete nodes[id]; } return; }
       let n = nodes[id];
       if (!n) {
@@ -410,7 +411,7 @@ function subShorts(el) {
   if (shortsUnsub) shortsUnsub();
   shortsUnsub = db.collection('feed').where('type', '==', 'short').limit(shortsLimit).onSnapshot(snap => {
     shortsCount = snap.size;
-    const docs = snap.docs.map(d => ({ id: d.id, p: d.data({ serverTimestamps: 'estimate' }) }))
+    const docs = snap.docs.map(d => ({ id: d.id, p: d.data({ serverTimestamps: 'estimate' }) })).filter(x => !isBlocked(x.p.authorId))
       .sort((a, b) => (toDate(b.p.createdAt) || 0) - (toDate(a.p.createdAt) || 0));
     if (!docs.length) { el.innerHTML = `<div class="shorts-empty"><div class="empty-ico">🎬</div><b>Aucun short pour l'instant</b><p style="margin-top:4px">Publie ta meilleure action en vidéo verticale (3 min max).</p><div><button class="btn btn-ball btn-sm" style="margin-top:16px" data-act="newShort"><i class="fa-solid fa-video"></i> Publier un short</button></div></div>`; return; }
     const existing = {}; $$('.short', el).forEach(n => existing[n.dataset.id] = n);
@@ -478,6 +479,7 @@ function loadStories() {
       const exp = toDate(s.expiresAt); if (exp && exp.getTime() < now) return;
       (by[s.authorId] = by[s.authorId] || []).push(s);
     });
+    Object.keys(by).forEach(k => { if (isBlocked(k)) delete by[k]; });
     storyGroups = Object.values(by).map(list => list.sort((a, b) => (toDate(a.createdAt) || 0) - (toDate(b.createdAt) || 0)));
     // les miennes d'abord, puis les joueurs suivis
     storyGroups.sort((a, b) => (b[0].authorId === S.uid) - (a[0].authorId === S.uid) || S.following.has(b[0].authorId) - S.following.has(a[0].authorId));
