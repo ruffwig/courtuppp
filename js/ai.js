@@ -605,7 +605,7 @@ async function runRenamer({ scope, target, filter, mode, model, engine, sh }) {
     try { equips = await equipmentsOf(commune.code); } catch (e) { console.warn('équipements', e); }
     const match = matchEquipments(courts, equips, indoorOk);
     const ctx = new Map();
-    await pool(courts, 6, async t => {
+    await pool(courts, 10, async t => {
       const [ban, poi] = await Promise.all([banAt(t.lat, t.lng).catch(() => ({})), poiNear(t.lat, t.lng).catch(() => ({}))]);
       ctx.set(t.id, { ...poi, road: ban.road || '', postcode: ban.postcode || (commune.codesPostaux || [])[0] || '', city: commune.nom, citycode: commune.code });
     });

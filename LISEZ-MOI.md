@@ -4,6 +4,8 @@
 - Le serveur public OpenStreetMap (Overpass) était saturé : le renommeur utilise maintenant les données officielles françaises, rapides et sans clé : recensement des équipements sportifs du ministère des Sports (vrais noms des terrains et city-stades, sol, éclairage, adresse), Base Adresse Nationale, lieux IGN (parc, école, quartier), découpage des communes.
 - Ville par ville : « Une ville » (recherche avec suggestions), « Un département » ou « Toute la France » (départements un par un, villes une par une, les plus grandes d'abord). Ville en cours, ville n/N et vitesse affichées. Pause / reprise.
 - Aperçu ville par ville : tu valides la liste d'une ville d'un coup.
+- Les noms « Terrain de basket OSM 123456 » sont bien reconnus comme génériques (avant, ils étaient ignorés : c'est pour ça que « rien ne se passait »).
+- Lieux IGN filtrés : plus de « Petit terrain multi-sports » ou « Terrain de football » comme nom ; écoles et parcs nommés en priorité, sinon le quartier.
 
 **Nouveautés v8.2.2 — renommage des terrains optimisé**
 - Beaucoup plus rapide : une seule requête OpenStreetMap (Overpass) par zone d'environ 5 km au lieu d'une requête par terrain, 3 zones en parallèle. Toute la base en environ 30 à 60 min au lieu de ~4 h. Vitesse et temps restant affichés.
