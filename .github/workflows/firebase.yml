@@ -4,7 +4,7 @@ name: Firebase
 on:
   push:
     branches: [main]
-    paths: ['firestore.rules', 'storage.rules', 'firebase.json', '.firebaserc', 'functions/**', '.github/workflows/firebase.yml']
+    paths: ['firestore.rules', 'storage.rules', 'firebase.json', '.firebaserc', 'functions/**', '.github/workflows/firebase.yml', '.github/scripts/**']
   workflow_dispatch:
 concurrency: { group: firebase-deploy, cancel-in-progress: false }
 jobs:
@@ -30,7 +30,9 @@ jobs:
       - name: Publier les règles Firestore et Storage
         if: steps.key.outputs.ok == 'true'
         env: { GOOGLE_APPLICATION_CREDENTIALS: '${{ runner.temp }}/sa.json' }
-        run: npx --yes firebase-tools@13 deploy --only firestore:rules,storage --project court-social --non-interactive
+        run: |
+          npm install --no-save --no-audit --no-fund google-auth-library@9 >/dev/null
+          node .github/scripts/deploy-rules.mjs
       - name: Effacer la clé du runner
         if: always()
         run: rm -f "$RUNNER_TEMP/sa.json"
