@@ -161,7 +161,7 @@ async function refreshMe(user) {
     lsSet('cu_admin_' + S.uid, S.isAdmin);
     if (S.isAdmin !== wasAdmin) { renderTopbar(); if (S.isAdmin) listenAdmin(); }
     (S.me.savedCourts || []).slice(0, 20).forEach(id => getCourt(id));
-    renderStories(); refreshPostNodes && refreshPostNodes();
+    renderStories(); refreshPostNodes && refreshPostNodes(); renderHub();
     if (S.view === 'profile') renderMyProfile();
     if (!S.isGuest) publishPresence({ level: levelOf(S.stats.xp).name });
     checkBadges();

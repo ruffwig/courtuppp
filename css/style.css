@@ -5,7 +5,7 @@
    Typo : Inter (interface) + Poppins italique (logo)
    ══════════════════════════════════════════════════════════════ */
 :root{
-  --ball:#FF6A00; --ball-2:#E55F00; --ball-soft:rgba(255,106,0,.14);
+  --ball:#FF6A00; --ball-2:#E55F00; --ball-soft:color-mix(in srgb,var(--ball) 15%,transparent);
   --green:#22C55E; --red:#FF4D5E; --yellow:#FFB020;
   --r-sheet:28px; --r-card:18px; --r-in:14px; --r-pill:999px;
   --ease:cubic-bezier(.2,.8,.2,1); --spring:cubic-bezier(.34,1.56,.64,1);
