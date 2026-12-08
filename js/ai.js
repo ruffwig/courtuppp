@@ -312,14 +312,14 @@ async function aiSend(text) {
 }
 
 /* ═════════ Renommage intelligent des terrains ═════════ */
-const GENERIC_RE = /^\s*(city[\s-]?stade|citystade|city|terrain( de)?( de)?( basket(-?ball)?)?|terrain multi-?sports?|playground|basket(-?ball)?|plateau( sportif)?|gymnase|salle( de sport)?|panier|aire de jeux|street ?basket|[a-z]{1,5}|test\w*|\W*)\s*\d*\s*$/i;
+const GENERIC_RE = /^\s*(city[\s-]?stade|citystade|city|terrain( de)?( de)?( basket(-?ball)?)?|terrain multi-?sports?|playground|basket(-?ball)?|plateau( sportif)?|gymnase|salle( de sport)?|panier|aire de jeux|street ?basket|[a-z]{1,5}|test\w*|\W*)(\s*osm)?\s*[#n°]*\s*\d*\s*$/i;
 const isGeneric = t => !t.name || GENERIC_RE.test(t.name) || /^\d+$/.test(t.name);
 const ren = { running: false, stop: false, done: 0, total: 0, changed: 0, log: [] };
 
 /* ───── Renommage gratuit, sans IA : règles à partir d'OpenStreetMap ───── */
 const MASC = /^(parc|square|jardin|stade|gymnase|complexe|coll[eè]ge|lyc[eé]e|groupe|espace|[eé]tablissement|enclos|[iî]lot|centre|quartier|bois|domaine|plateau|parking|port|march[eé]|camping|village|hameau|lotissement|clos|mail|cours|quai|boulevard|chemin|parvis|pr[eé]|val|mont|fort|palais|foyer|club|city|terrain|site|secteur|square|rond-point|carrefour|campus|p[oô]le|plan)\b/i;
 const FEM = /^(place|plaine|base|r[eé]sidence|cit[eé]|salle|halle|promenade|avenue|rue|all[eé]e|prairie|maison|zone|ferme|for[eê]t|colline|esplanade|coul[eé]e|route|impasse|butte|marina|plage|[eé]cole|aire|[iî]le|[eé]glise|cour|ville|for[eê]t|base|piscine|patinoire|m[eé]diath[eè]que|universit[eé]|facult[eé]|voie|traverse|mont[eé]e|descente|sente|cit[eé])\b/i;
-const SELF = /^(stade|gymnase|city[\s-]?stade|playground|terrain|complexe sportif|salle (de sport|omnisports|des sports)|palais des sports|halle des sports|plateau sportif|street)/i;
+const SELF = /^(stade|gymnase|city[\s-]?stade|playground|terrain|complexe sportif|salle (de sport|omnisports|des sports)|palais des sports|halle des sports|plateaux? (sportifs?|eps)|street)/i;
 const cap = s => s.charAt(0).toUpperCase() + s.slice(1);
 function ofPlace(p) {
   const low = p.charAt(0).toLowerCase() + p.slice(1), vowel = /^[aeiouyéèêàâîôûh]/i.test(p) && !/^h[aâ]/i.test(p);
@@ -435,7 +435,10 @@ async function banAt(lat, lng) {
 /* Nom à partir de la fiche officielle de l'équipement */
 const titleFix = s => {
   s = String(s || '').replace(/\s+-\s+/g, ' – ').replace(/\s+/g, ' ').trim();
-  if (s.length > 3 && s === s.toUpperCase()) s = s.toLowerCase().replace(/(^|[\s'’(-])(\p{L})/gu, (m, a, b) => a + b.toUpperCase()).replace(/\b(De|Du|Des|La|Le|Les|Et|Sur|Sous|En|Au|Aux|D'|L')\b/g, w => w.toLowerCase());
+  // mots écrits tout en majuscules → « Normal » (sigles courts gardés : EPS, UNSS…)
+  s = s.replace(/[\p{Lu}][\p{Lu}'’-]{4,}/gu, w => w.charAt(0) + w.slice(1).toLowerCase())
+       .replace(/\s(De|Du|Des|La|Le|Les|Et|Sur|Sous|En|Au|Aux)\s/g, w => w.toLowerCase())
+       .replace(/\bPlateau EPS\b/gi, 'Plateau sportif').replace(/\s*\bCanton\s*\d+\b/gi, '');
   // noms communs en minuscules après le premier mot (« Terrain de basket du lycée Joffre »)
   return s.replace(/(\S)(\s+)(Terrains?|Basket(?:-[Bb]all)?|Ball|City|Stade|Plateaux?|Multisports?|Sportifs?|Sportives?|Lyc[ée]e|Coll[èe]ge|[ÉE]cole|Parc|Jardin|Square|Complexe|Gymnase|Salle|Haut|Bas|Ext[ée]rieurs?|Couverts?|Groupe|Scolaire|Municipal|Municipale)\b/g, (m, a, sp, w) => a + sp + w.toLowerCase());
 };
@@ -463,17 +466,17 @@ function equipProposal(t, e, ctx, used) {
   const lowN = name.toLowerCase();
   const near = [instOk && !lowN.includes(inst.toLowerCase()) ? inst : '', ctx.quartier && !lowN.includes(ctx.quartier.toLowerCase()) ? 'quartier ' + ctx.quartier : ''].filter(Boolean).join(', ');
   const description = bits.join(', ') + '.' + (near ? ` ${near}.` : '');
-  const street = e.inst_adresse ? titleFix(e.inst_adresse) : ctx.road;
-  const address = [street, [e.inst_cp || ctx.postcode, ctx.city].filter(Boolean).join(' ')].filter(Boolean).join(', ');
+  const street = ctx.road || titleFix(e.inst_adresse || '');
+  const address = [street, [ctx.postcode || e.inst_cp, ctx.city].filter(Boolean).join(' ')].filter(Boolean).join(', ');
   return { id: t.id, name, address, city: ctx.city, citycode: ctx.citycode, type, sol, description, confidence: .95, source: 'officiel' };
 }
-/** Associe chaque terrain à l'équipement officiel le plus proche (150 m max, un équipement par terrain) */
+/** Associe chaque terrain à l'équipement officiel le plus proche (100 m max, un équipement par terrain) */
 function matchEquipments(courts, equips, indoorOk) {
   const pairs = [];
   courts.forEach(t => equips.forEach((e, k) => {
     if (e.equip_type_name === 'Salle multisports (gymnase)' && !indoorOk(t)) return;
     const d = distM(t.lat, t.lng, e.equip_coordonnees.lat, e.equip_coordonnees.lon);
-    if (d <= 150) pairs.push([d, t.id, k]);
+    if (d <= 100) pairs.push([d, t.id, k]);
   }));
   pairs.sort((a, b) => a[0] - b[0]);
   const m = new Map(), usedE = new Set();
