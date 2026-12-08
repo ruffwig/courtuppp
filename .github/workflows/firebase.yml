@@ -1,0 +1,36 @@
+# Envoie automatiquement les règles de sécurité (et plus tard les fonctions) sur Firebase.
+# La clé vient du secret GitHub FIREBASE_SERVICE_ACCOUNT : elle n'apparaît jamais dans le dépôt ni dans les rapports.
+name: Firebase
+on:
+  push:
+    branches: [main]
+    paths: ['firestore.rules', 'storage.rules', 'firebase.json', '.firebaserc', 'functions/**', '.github/workflows/firebase.yml']
+  workflow_dispatch:
+concurrency: { group: firebase-deploy, cancel-in-progress: false }
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - name: Vérifier la clé
+        id: key
+        env: { SA: '${{ secrets.FIREBASE_SERVICE_ACCOUNT }}' }
+        run: |
+          if [ -z "$SA" ]; then
+            echo "::warning::Secret FIREBASE_SERVICE_ACCOUNT absent : suivre le guide (étape 3). Rien n'a été envoyé."
+            echo "ok=false" >> "$GITHUB_OUTPUT"; exit 0
+          fi
+          printf '%s' "$SA" > "$RUNNER_TEMP/sa.json"
+          python3 -c "import json,sys; d=json.load(open(sys.argv[1])); print('Compte :', d.get('client_email','?'), '· projet :', d.get('project_id','?'))" "$RUNNER_TEMP/sa.json"
+          echo "ok=true" >> "$GITHUB_OUTPUT"
+      - uses: actions/setup-node@v4
+        if: steps.key.outputs.ok == 'true'
+        with: { node-version: 20 }
+      - name: Publier les règles Firestore et Storage
+        if: steps.key.outputs.ok == 'true'
+        env: { GOOGLE_APPLICATION_CREDENTIALS: '${{ runner.temp }}/sa.json' }
+        run: npx --yes firebase-tools@13 deploy --only firestore:rules,storage --project court-social --non-interactive
+      - name: Effacer la clé du runner
+        if: always()
+        run: rm -f "$RUNNER_TEMP/sa.json"
