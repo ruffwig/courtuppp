@@ -103,10 +103,11 @@ void main(){
   vec2 uv = (gl_FragCoord.xy - 0.5*uRes)/uRes.y;
   float ex = uExit*uExit*(3.0-2.0*uExit);
   vec3 ro = vec3(0.0, 1.7 + 0.3*ex, mix(6.4, 2.3, ex));
-  vec3 ta = vec3(0.0, 1.05, 0.0);
+  float asp0 = uRes.x/uRes.y;
+  vec3 ta = vec3(0.0, mix(1.05, 0.62, smoothstep(0.8, 1.6, asp0)), 0.0);
   vec3 ww = normalize(ta - ro), uu = normalize(cross(ww, vec3(0,1,0))), vv = cross(uu, ww);
   float asp = uRes.x/uRes.y;
-  vec3 rd = normalize(uv.x*uu + uv.y*vv + min(1.9, max(0.95, asp*2.05))*ww);
+  vec3 rd = normalize(uv.x*uu + uv.y*vv + min(1.3, max(0.95, asp*2.05))*ww);
 
   // fond : halo derrière le ballon + hypercube 4D
   float glow = exp(-2.6*dot(uv - vec2(0.0, 0.12), uv - vec2(0.0, 0.12)));
