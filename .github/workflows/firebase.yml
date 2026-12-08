@@ -1,4 +1,4 @@
-# Envoie automatiquement les règles de sécurité (et plus tard les fonctions) sur Firebase.
+# Envoie automatiquement les règles de sécurité (et plus tard les fonctions) sur Firebase — CourtUp.
 # La clé vient du secret GitHub FIREBASE_SERVICE_ACCOUNT : elle n'apparaît jamais dans le dépôt ni dans les rapports.
 name: Firebase
 on:
