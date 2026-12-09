@@ -7,6 +7,7 @@ service firebase.storage {
       // chacun n'écrit que des fichiers préfixés par son uid : shorts 260 Mo, médias de chat 105 Mo, sons de story 16 Mo (audio), le reste 80 Mo
       allow create: if request.auth != null
         && request.auth.token.firebase.sign_in_provider != 'anonymous'
+        && (request.auth.token.email_verified == true || request.auth.token.firebase.sign_in_provider in ['google.com', 'apple.com'])
         && folder in ['posts', 'shorts', 'stories', 'avatars', 'courts', 'chat', 'music']
         && file.matches(request.auth.uid + '_.*')
         && request.resource.size < (folder == 'shorts' ? 260 : folder == 'chat' ? 105 : folder == 'music' ? 16 : 80) * 1024 * 1024

@@ -256,7 +256,10 @@ window.addEventListener('beforeinstallprompt', e => { e.preventDefault(); instal
 window.addEventListener('appinstalled', () => { installEvt = null; lsSet('cu_installed', 1); toast('CourtUp est installée 🎉', '📲'); if (typeof renderHub === 'function') renderHub(); });
 const isStandalone = () => matchMedia('(display-mode: standalone)').matches || navigator.standalone === true;
 const isIOS = () => /iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
-function canInstall() { return !isStandalone() && !lsGet('cu_installed', 0) && (installEvt || isIOS()); }
+/** l'app tourne dans le conteneur natif (Play Store / App Store) */
+const IS_NATIVE = !!(document.querySelector('meta[name="courtup-native"]') || (window.Capacitor && Capacitor.isNativePlatform && Capacitor.isNativePlatform()));
+document.documentElement.classList.toggle('native', IS_NATIVE);
+function canInstall() { return !IS_NATIVE && !isStandalone() && !lsGet('cu_installed', 0) && (installEvt || isIOS()); }
 A.installApp = async () => {
   if (installEvt) { installEvt.prompt(); const r = await installEvt.userChoice.catch(() => ({})); if (r.outcome === 'accepted') lsSet('cu_installed', 1); installEvt = null; renderHub && renderHub(); return; }
   sheet({ title: 'Installer CourtUp', body: `<p style="color:var(--muted);margin-bottom:14px">Ajoute CourtUp à ton écran d'accueil : elle s'ouvre en plein écran, comme une vraie app.</p>

@@ -1,3 +1,13 @@
+# CourtUp v13
+
+**Nouveautés v13 — connexion et passage sur les stores**
+- **Connexion obligatoire** : le mode visiteur est supprimé (les anciennes sessions invité sont fermées).
+- **Validation de l'email** à l'inscription : écran « Valide ton email » (vérification automatique toutes les 5 s, renvoi du lien), et les règles Firebase refusent toute publication tant que l'email n'est pas validé.
+- **Continuer avec Google / Apple** (à activer dans la console Firebase, voir native/PUBLICATION.md) ; nouveau compte créé automatiquement avec le nom et la photo du compte, puis conditions à accepter.
+- **Suppression du compte complète** (exigée par Apple et Google) : publications, stories, notifications, inscriptions aux matchs, équipes, profil, email, puis le compte, après confirmation du mot de passe (ou de Google / Apple).
+- **Pages légales** en ligne : conditions d'utilisation, confidentialité, mentions légales, suppression du compte (liens dans l'écran de connexion et les Réglages).
+- **Applications natives** (dossier native/, Capacitor 9) : projets Android et iOS, icônes, écran de démarrage, autorisations, connexion Google/Apple native prête à brancher. Un APK de test est construit automatiquement à chaque mise à jour (release « android-test » du dépôt GitHub). Guide pas à pas : native/PUBLICATION.md.
+
 # CourtUp v12.1
 
 **Corrections v12.1**

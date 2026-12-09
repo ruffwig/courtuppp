@@ -1,0 +1,75 @@
+# Construit l'application Android (Capacitor) à chaque mise à jour de l'app web,
+# et publie l'APK de test dans la release « android-test » du dépôt (à installer sur un téléphone Android).
+# Version Play Store (.aab signé) : voir native/PUBLICATION.md (secrets ANDROID_KEYSTORE_*).
+name: Android
+on:
+  push:
+    branches: [main]
+    paths: ['index.html', 'manifest.json', 'js/**', 'css/**', 'icons/**', 'legal/**', 'models/**', 'native/**', '.github/workflows/android.yml']
+  workflow_dispatch:
+permissions:
+  contents: write
+concurrency:
+  group: android
+  cancel-in-progress: true
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    env:
+      GOOGLE_SERVICES_JSON: ${{ secrets.GOOGLE_SERVICES_JSON }}
+      KEYSTORE_B64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+      KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+      KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+      KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: native/package-lock.json
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 21
+      - name: Dépendances
+        working-directory: native
+        run: npm ci --no-audit --no-fund
+      - name: Copie de l'app web dans le projet Android
+        working-directory: native
+        run: npm run www && npx cap sync android
+      - name: Configuration Firebase native (connexion Google / Apple dans l'app)
+        if: env.GOOGLE_SERVICES_JSON != ''
+        run: echo "$GOOGLE_SERVICES_JSON" > native/android/app/google-services.json
+      - name: APK de test
+        working-directory: native/android
+        run: chmod +x gradlew && ./gradlew assembleDebug --no-daemon --stacktrace
+      - name: Bundle Play Store signé (si la clé est fournie)
+        if: env.KEYSTORE_B64 != ''
+        working-directory: native/android
+        run: |
+          echo "$KEYSTORE_B64" | base64 -d > upload.jks
+          ./gradlew bundleRelease --no-daemon \
+            -Pandroid.injected.signing.store.file=$PWD/upload.jks \
+            -Pandroid.injected.signing.store.password="$KEYSTORE_PASSWORD" \
+            -Pandroid.injected.signing.key.alias="$KEY_ALIAS" \
+            -Pandroid.injected.signing.key.password="$KEY_PASSWORD"
+          rm -f upload.jks
+      - name: Rassemble les fichiers
+        run: |
+          mkdir -p dist
+          cp native/android/app/build/outputs/apk/debug/app-debug.apk dist/CourtUp-test.apk
+          [ -f native/android/app/build/outputs/bundle/release/app-release.aab ] && cp native/android/app/build/outputs/bundle/release/app-release.aab dist/CourtUp-playstore.aab || true
+          ls -la dist
+      - uses: actions/upload-artifact@v4
+        with:
+          name: courtup-android
+          path: dist/
+      - name: Publie l'APK de test (release « android-test »)
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release delete android-test --yes --cleanup-tag 2>/dev/null || true
+          gh release create android-test dist/CourtUp-test.apk --prerelease --target "$GITHUB_SHA" \
+            --title "CourtUp Android (version de test)" \
+            --notes "APK de test construit automatiquement depuis ${GITHUB_SHA::7}. Sur un téléphone Android : télécharge CourtUp-test.apk, ouvre-le et autorise l'installation."

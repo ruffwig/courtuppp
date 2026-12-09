@@ -338,6 +338,8 @@ function renderSettings() {
       <div class="set-row"><span class="si" style="background:#5E5CE6"><i class="fa-solid fa-mobile-screen-button"></i></span><span>Vibrations<small>Petit retour au toucher (Android)</small></span>${sw('haptics')}</div>
       ${typeof canInstall === 'function' && canInstall() ? `<button class="set-row" data-act="installApp"><span class="si" style="background:var(--ball)"><i class="fa-solid fa-download"></i></span><span>Installer l'application<small>Sur l'écran d'accueil, en plein écran</small></span><i class="fa-solid fa-chevron-right"></i></button>` : ''}
       <button class="set-row" data-act="blockedList"><span class="si" style="background:var(--red)"><i class="fa-solid fa-ban"></i></span><span>Joueurs bloqués<small>${(S.me.blocked || []).length ? plural((S.me.blocked || []).length, 'joueur') : 'Aucun'}</small></span><i class="fa-solid fa-chevron-right"></i></button>
+      <a class="set-row" href="./legal/confidentialite.html" target="_blank" rel="noopener"><span class="si" style="background:#0A84FF"><i class="fa-solid fa-user-shield"></i></span><span>Confidentialité</span><i class="fa-solid fa-arrow-up-right-from-square"></i></a>
+      <a class="set-row" href="./legal/mentions.html" target="_blank" rel="noopener"><span class="si" style="background:#8E8E93"><i class="fa-solid fa-circle-info"></i></span><span>Mentions légales</span><i class="fa-solid fa-arrow-up-right-from-square"></i></a>
       <button class="set-row" data-act="openTerms"><span class="si" style="background:#8E8E93"><i class="fa-solid fa-scale-balanced"></i></span><span>Conditions d'utilisation</span><i class="fa-solid fa-chevron-right"></i></button>
       <button class="set-row" data-act="replayOnboarding"><span class="si" style="background:#30B0C7"><i class="fa-solid fa-wand-magic-sparkles"></i></span><span>Refaire la présentation<small>Ville, poste, niveau, terrains favoris</small></span><i class="fa-solid fa-chevron-right"></i></button>
     </div>
@@ -363,7 +365,7 @@ function renderSettings() {
       <button class="set-row" data-act="logout"><span class="si" style="background:var(--faint)"><i class="fa-solid fa-arrow-right-from-bracket"></i></span><span>${S.isGuest ? 'Quitter le mode visiteur' : 'Se déconnecter'}</span></button>
       ${S.isGuest ? '' : `<button class="set-row" data-act="deleteAccount" style="color:var(--red)"><span class="si" style="background:var(--red)"><i class="fa-solid fa-trash"></i></span><span>Supprimer mon compte</span></button>`}
     </div>
-    <p style="text-align:center;color:var(--faint);font-size:12.5px;padding:6px 0 20px">CourtUp v12.1</p>`;
+    <p style="text-align:center;color:var(--faint);font-size:12.5px;padding:6px 0 20px">CourtUp v13</p>`;
   requestAnimationFrame(() => placeInk($('#theme-seg')));
   root.querySelectorAll('[data-pref]').forEach(i => i.addEventListener('change', () => {
     const p = lsGet('cu_prefs', {}); p[i.dataset.pref] = i.checked; lsSet('cu_prefs', p);
@@ -393,18 +395,51 @@ A.enablePush = async () => {
 A.resetPassword = async () => {
   try { await auth.sendPasswordResetEmail(S.email); toast('Lien envoyé à ' + S.email, '📧'); } catch (e) { toastErr("Envoi impossible", e); }
 };
+/** reconnexion avant une action sensible : mot de passe, ou fenêtre Google / Apple */
+async function reauthForDelete() {
+  const u = auth.currentUser, ids = u.providerData.map(p => p.providerId);
+  if (ids.includes('password')) {
+    const pass = await promptBox('Confirme ton mot de passe', { text: 'Par sécurité, retape ton mot de passe.', type: 'password', placeholder: 'Mot de passe', okText: 'Confirmer', required: true });
+    if (!pass) throw Object.assign(new Error('annulé'), { code: 'cu/cancel' });
+    return u.reauthenticateWithCredential(firebase.auth.EmailAuthProvider.credential(u.email, pass));
+  }
+  const prov = ids.includes('apple.com') ? new firebase.auth.OAuthProvider('apple.com') : new firebase.auth.GoogleAuthProvider();
+  return u.reauthenticateWithPopup(prov);
+}
 A.deleteAccount = async () => {
   if (!await confirmBox('Supprimer ton compte ?', 'Ton profil, tes stats et ton accès seront supprimés. Action définitive.', 'Supprimer')) return;
   const word = await promptBox('Confirmation', { text: 'Tape SUPPRIMER pour confirmer.', placeholder: 'SUPPRIMER', okText: 'Supprimer définitivement' });
   if ((word || '').toUpperCase() !== 'SUPPRIMER') return;
+  const busy = toast('Suppression en cours…', '⏳');
   try {
-    const uid = S.uid;
-    await Promise.all([db.collection('players').doc(uid).delete(), db.collection('userStats').doc(uid).delete()]).catch(() => {});
+    // 1) on vérifie d'abord l'identité (Firebase l'exige pour supprimer un compte)
+    await reauthForDelete();
+    const uid = S.uid, del = q => q.get().then(s => Promise.all(s.docs.map(d => d.ref.delete().catch(() => {})))).catch(() => {});
+    // 2) contenus et traces du joueur
+    await Promise.all([
+      del(db.collection('feed').where('authorId', '==', uid)),
+      del(db.collection('stories').where('authorId', '==', uid)),
+      del(db.collection('notifications').where('toId', '==', uid)),
+      del(db.collection('checkins').where('userId', '==', uid)),
+      db.collection('matches').where('playerIds', 'array-contains', uid).get().then(s => Promise.all(s.docs.map(d => {
+        const m = d.data(); if (m.creatorId === uid) return d.ref.delete().catch(() => {});
+        const i = (m.playerIds || []).indexOf(uid);
+        return d.ref.update({ playerIds: FV.arrayRemove(uid), ...(i > -1 && m.playerNames ? { playerNames: m.playerNames.filter((_, k) => k !== i) } : {}) }).catch(() => {});
+      }))).catch(() => {}),
+      db.collection('teams').where('memberIds', 'array-contains', uid).get().then(s => Promise.all(s.docs.map(d => {
+        const t = d.data(); if (t.ownerId === uid) return d.ref.delete().catch(() => {});
+        const i = (t.memberIds || []).indexOf(uid);
+        return d.ref.update({ memberIds: FV.arrayRemove(uid), ...(i > -1 && t.memberNames ? { memberNames: t.memberNames.filter((_, k) => k !== i) } : {}) }).catch(() => {});
+      }))).catch(() => {})
+    ]);
+    // 3) profil, stats, email privé, puis le compte de connexion
+    await Promise.all(['players', 'userStats', 'private'].map(c => db.collection(c).doc(uid).delete().catch(() => {})));
     await auth.currentUser.delete();
+    Object.keys(localStorage).filter(k => k.includes(uid)).forEach(k => localStorage.removeItem(k));
     toast('Compte supprimé. À bientôt !', '👋'); setTimeout(() => location.reload(), 1500);
   } catch (e) {
-    if (e.code === 'auth/requires-recent-login') toast('Par sécurité, déconnecte-toi et reconnecte-toi, puis réessaie', '🔐', 'err');
-    else toastErr('Suppression impossible', e);
+    if (e && e.code === 'cu/cancel') return;
+    toastErr('Suppression impossible', e);
   }
 };
 

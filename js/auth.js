@@ -22,9 +22,58 @@ const AUTH_ERRORS = {
   'auth/weak-password': 'Mot de passe trop faible (6 caractères minimum).',
   'auth/too-many-requests': 'Trop de tentatives. Réessaie dans quelques minutes.',
   'auth/network-request-failed': 'Pas de connexion internet.',
-  'auth/operation-not-allowed': "Ce mode de connexion n'est pas activé dans Firebase.",
-  'auth/admin-restricted-operation': "La visite sans compte n'est pas activée dans Firebase."
+  'auth/operation-not-allowed': "Ce mode de connexion n'est pas encore activé (console Firebase → Authentication).",
+  'auth/admin-restricted-operation': "Ce mode de connexion n'est pas activé.",
+  'auth/popup-closed-by-user': 'Connexion annulée.',
+  'auth/cancelled-popup-request': 'Connexion annulée.',
+  'auth/popup-blocked': 'Fenêtre bloquée par le navigateur, on réessaie…',
+  'auth/unauthorized-domain': "Ce site n'est pas autorisé dans Firebase (Authentication → Paramètres → Domaines autorisés).",
+  'auth/account-exists-with-different-credential': 'Un compte existe déjà avec cet email : connecte-toi avec ton mot de passe, ou avec Google.',
+  'auth/user-disabled': 'Ce compte est désactivé.',
+  'auth/requires-recent-login': 'Par sécurité, reconnecte-toi puis réessaie.'
 };
+const authErr = e => AUTH_ERRORS[e && e.code] || (e && e.message) || 'Erreur inconnue';
+/* lien de validation : renvoie vers l'app */
+const verifySettings = () => ({ url: location.origin + location.pathname.replace(/index\.html$/, ''), handleCodeInApp: false });
+// app native (Capacitor + @capacitor-firebase/authentication) : connexion Google/Apple avec l'écran natif du téléphone
+const nativeAuth = () => {
+  const C = window.Capacitor;
+  if (!C || !C.isNativePlatform || !C.isNativePlatform()) return null;
+  return (C.Plugins && C.Plugins.FirebaseAuthentication) || (C.registerPlugin ? C.registerPlugin('FirebaseAuthentication') : null);
+};
+async function providerLogin(kind, btn) {
+  const err = $('#auth-err'); err.textContent = '';
+  btnBusy(btn, true, 'Connexion…');
+  try {
+    const nat = nativeAuth();
+    if (!nat && IS_NATIVE) throw Object.assign(new Error("La connexion Google / Apple arrive bientôt dans l'app : utilise ton email pour l'instant."), { code: 'cu/native' });
+    if (nat) {
+      if (kind === 'google') {
+        const r = await nat.signInWithGoogle({ skipNativeAuth: true });
+        await auth.signInWithCredential(firebase.auth.GoogleAuthProvider.credential(r.credential.idToken));
+      } else {
+        const r = await nat.signInWithApple({ skipNativeAuth: true });
+        await auth.signInWithCredential(new firebase.auth.OAuthProvider('apple.com').credential({ idToken: r.credential.idToken, rawNonce: r.credential.nonce }));
+      }
+      return;
+    }
+    const provider = kind === 'google' ? new firebase.auth.GoogleAuthProvider() : new firebase.auth.OAuthProvider('apple.com');
+    if (kind === 'google') provider.setCustomParameters({ prompt: 'select_account' });
+    else { provider.addScope('email'); provider.addScope('name'); provider.setCustomParameters({ locale: 'fr_FR' }); }
+    try { await auth.signInWithPopup(provider); }
+    catch (e) {
+      // fenêtre bloquée (Safari, appli installée) : on passe par une redirection
+      if (['auth/popup-blocked', 'auth/operation-not-supported-in-this-environment', 'auth/web-storage-unsupported'].includes(e.code)) { await auth.signInWithRedirect(provider); return; }
+      throw e;
+    }
+  } catch (e) {
+    if (!/popup-closed|cancelled-popup|canceled|cancelled/i.test(String(e.code || e.message))) err.textContent = authErr(e);
+    btnBusy(btn, false);
+  }
+}
+A.googleLogin = el => providerLogin('google', el);
+A.appleLogin = el => providerLogin('apple', el);
+auth.getRedirectResult && auth.getRedirectResult().catch(e => afterLoad(() => { showAuth(authErr(e)); }));
 
 async function submitAuth(e) {
   e.preventDefault();
@@ -53,20 +102,56 @@ async function submitAuth(e) {
       await db.collection('userStats').doc(uid).set({ xp: 0, games: 0, wins: 0, msgCount: 0, courtCount: 0 }, { merge: true });
       db.collection('emailQueue').add({ to: email, subject: 'Bienvenue sur CourtUp, ' + pseudo + ' !', template: 'welcome', name: pseudo, sentAt: TS(), status: 'pending' }).catch(() => {});
       cred.user.updateProfile({ displayName: pseudo }).catch(() => {});
+      await cred.user.sendEmailVerification(verifySettings()).catch(e => console.warn('email de validation', e));
+      lsSet('cu_verify_sent_' + uid, Date.now());
     } else {
       await auth.signInWithEmailAndPassword(email, pass);
     }
   } catch (e2) {
-    err.textContent = AUTH_ERRORS[e2.code] || e2.message;
+    err.textContent = authErr(e2);
     btnBusy(btn, false);
   }
 }
 
-A.guestLogin = async el => {
-  btnBusy(el, true, 'Ouverture…');
-  try { await auth.signInAnonymously(); }
-  catch (e) { $('#auth-err').textContent = AUTH_ERRORS[e.code] || e.message; btnBusy(el, false); }
+/* ───────── Validation de l'email (comptes email + mot de passe) ───────── */
+const needsVerify = u => u && !u.emailVerified && u.providerData.some(p => p.providerId === 'password') && !u.providerData.some(p => ['google.com', 'apple.com'].includes(p.providerId));
+let verifyPoll = null;
+function showVerify(user) {
+  window.splashDone ? splashDone() : $('#splash').classList.add('out');
+  $('#app').classList.add('hidden');
+  $('#auth').classList.remove('hidden');
+  $$('#auth .auth-card:not(.auth-verify)').forEach(c => c.classList.add('hidden'));
+  $('#auth-verify').classList.remove('hidden');
+  $('#av-email').textContent = user.email || '';
+  $('#av-err').textContent = '';
+  // premier envoi si rien n'est parti récemment (comptes créés avant la validation obligatoire)
+  setTimeout(() => { if (auth.currentUser === user && Date.now() - lsGet('cu_verify_sent_' + user.uid, 0) > 10 * 60000) sendVerify(user, true); }, 3000);
+  clearInterval(verifyPoll);
+  verifyPoll = setInterval(() => { if (!document.hidden) checkVerified(true); }, 5000);
+}
+async function sendVerify(user, silent) {
+  try { await user.sendEmailVerification(verifySettings()); lsSet('cu_verify_sent_' + user.uid, Date.now()); if (!silent) toast('Email renvoyé à ' + user.email, '📧'); }
+  catch (e) { if (!silent) $('#av-err').textContent = e.code === 'auth/too-many-requests' ? 'Trop d’envois : attends quelques minutes.' : authErr(e); }
+}
+async function checkVerified(silent) {
+  const u = auth.currentUser; if (!u) return;
+  try { await u.reload(); } catch (e) { if (!silent) $('#av-err').textContent = authErr(e); return; }
+  if (auth.currentUser.emailVerified) {
+    clearInterval(verifyPoll);
+    await auth.currentUser.getIdToken(true);           // jeton à jour : les règles voient email_verified
+    $('#auth-verify').classList.add('hidden'); $$('#auth .auth-card:not(.auth-verify)').forEach(c => c.classList.remove('hidden'));
+    toast('Email validé, bienvenue !', '✅');
+    onAuth(auth.currentUser);
+  } else if (!silent) $('#av-err').textContent = "Pas encore validé : ouvre le lien reçu par email, puis réessaie.";
+}
+A.verifyCheck = el => { btnBusy(el, true, 'Vérification…'); checkVerified(false).finally(() => btnBusy(el, false)); };
+A.verifyResend = el => {
+  const u = auth.currentUser; if (!u) return;
+  const left = 60000 - (Date.now() - lsGet('cu_verify_sent_' + u.uid, 0));
+  if (left > 0) return toast(`Attends ${Math.ceil(left / 1000)} s avant de renvoyer`, '⏳');
+  sendVerify(u, false);
 };
+A.verifyLogout = async () => { clearInterval(verifyPoll); await auth.signOut(); location.reload(); };
 
 A.forgotPassword = async () => {
   const email = await promptBox('Réinitialiser le mot de passe', { text: 'On t’envoie un lien par email.', placeholder: 'toi@exemple.fr', type: 'email', value: $('#auth-email').value.trim(), okText: 'Envoyer le lien', required: true });
@@ -144,6 +229,9 @@ auth.onAuthStateChanged(user => afterLoad(() => onAuth(user)));
 function onAuth(user) {
   authResolved = true;
   if (!user) return showAuth();
+  // plus de visite sans compte : les anciennes sessions invité sont fermées
+  if (user.isAnonymous) { lsSet('cu_open_signup', true); auth.signOut().then(() => showAuth('Le mode visiteur a disparu : crée ton compte en 30 secondes (ou continue avec Google / Apple).')); return; }
+  if (needsVerify(user)) return showVerify(user);
   S.uid = user.uid;
   S.email = user.email || '';
   S.isGuest = user.isAnonymous;
@@ -168,7 +256,14 @@ async function refreshMe(user) {
     const p = pSnap.exists ? pSnap.data() : null;
     if (p && p.banned) { await auth.signOut(); return showAuth('Ce compte a été suspendu. Contacte ' + CU_CONFIG.supportEmail + '.'); }
     if (p) { applyMe(p); lsSet('cu_me_' + S.uid, { name: p.name, avatarUrl: p.avatarUrl, following: p.following || [], followers: p.followers || [], savedPosts: p.savedPosts || [], savedCourts: p.savedCourts || [], city: p.city, position: p.position, bio: p.bio, coverUrl: p.coverUrl, badges: p.badges || [] }); }
-    else if (!S.isGuest) await db.collection('players').doc(S.uid).set({ id: S.uid, name: S.name, level: 'Rookie', xp: 0, createdAt: TS() }, { merge: true }).catch(() => {});
+    else if (!S.isGuest) {
+      // premier passage (souvent via Google / Apple) : pseudo propre + photo du compte, puis conditions à accepter
+      const nm = (S.name || 'Joueur').replace(/[^\p{L}\p{N} ._-]/gu, '').trim().slice(0, 24) || 'Joueur';
+      S.name = nm;
+      await db.collection('players').doc(S.uid).set({ id: S.uid, name: nm, level: 'Rookie', position: 'Meneur (PG)', city: '', bio: '', avatarUrl: (user.photoURL && /^https:/.test(user.photoURL)) ? user.photoURL : '', online: true, xp: 0, followers: [], following: [], createdAt: TS(), lastSeen: TS() }, { merge: true }).catch(() => {});
+      db.collection('userStats').doc(S.uid).set({ xp: 0, games: 0, wins: 0, msgCount: 0, courtCount: 0 }, { merge: true }).catch(() => {});
+      setTimeout(() => askTerms(), 600);
+    }
     // l'email ne doit jamais être dans le profil public : il vit dans private/{uid} (moi + admins)
     if (!S.isGuest && S.email) savePrivateEmail(p && 'email' in p);
     // conditions d'utilisation : à accepter une fois (comptes créés avant leur ajout)

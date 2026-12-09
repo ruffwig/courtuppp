@@ -1,0 +1,11 @@
+{
+  "appId": "fr.courtup.app",
+  "appName": "CourtUp",
+  "webDir": "www",
+  "backgroundColor": "#030305",
+  "android": { "backgroundColor": "#030305", "allowMixedContent": false },
+  "ios": { "backgroundColor": "#030305", "contentInset": "never", "limitsNavigationsToAppBoundDomains": false },
+  "plugins": {
+    "FirebaseAuthentication": { "skipNativeAuth": true, "providers": ["google.com", "apple.com"] }
+  }
+}

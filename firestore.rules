@@ -10,6 +10,8 @@ service cloud.firestore {
 
     function signedIn() { return request.auth != null; }
     function isMember() { return signedIn() && request.auth.token.firebase.sign_in_provider != 'anonymous'; }
+    // email validé (lien reçu à l'inscription) ou compte Google / Apple
+    function verified() { return isMember() && (request.auth.token.email_verified == true || request.auth.token.firebase.sign_in_provider in ['google.com', 'apple.com']); }
     function me() { return request.auth.uid; }
     // vrai si `uid` m'a bloqué (ses messages, appels et notifications me sont alors refusés)
     function blockedBy(uid) {
@@ -19,14 +21,14 @@ service cloud.firestore {
     function isAdmin() {
       return signedIn() && (
         exists(/databases/$(database)/documents/admins/$(request.auth.uid)) ||
-        request.auth.token.email in ['ruffwig@gmail.com', 't.degrenier80@gmail.com']
+        (request.auth.token.email in ['ruffwig@gmail.com', 't.degrenier80@gmail.com'] && request.auth.token.email_verified == true)
       );
     }
     function notBanned() {
       let p = /databases/$(database)/documents/players/$(request.auth.uid);
       return !exists(p) || get(p).data.get('banned', false) != true;
     }
-    function active() { return isMember() && notBanned(); }
+    function active() { return verified() && notBanned(); }
     function changed() { return request.resource.data.diff(resource.data).affectedKeys(); }
     function onlyChanged(keys) { return changed().hasOnly(keys); }
     // la map `field` ne change que pour la clé de l'utilisateur courant

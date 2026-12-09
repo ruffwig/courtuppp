@@ -78,7 +78,7 @@ go = function (view, fromHistory) {
 
 /* ───────── Service worker (PWA) ───────── */
 if ('serviceWorker' in navigator && location.protocol !== 'file:') {
-  window.addEventListener('load', () => navigator.serviceWorker.register('./sw.js').catch(e => console.warn('SW', e)));
+  if (!IS_NATIVE) window.addEventListener('load', () => navigator.serviceWorker.register('./sw.js').catch(e => console.warn('SW', e)));
 }
 // sécurité : si Firebase ne répond pas, on n'attend pas indéfiniment
 setTimeout(() => { if (!authResolved) showAuth('Connexion au serveur impossible pour le moment. Vérifie ta connexion internet.'); }, 12000);
