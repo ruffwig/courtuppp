@@ -1,0 +1,9 @@
+# Site GitHub Pages : on ne publie pas les projets natifs ni les outils
+exclude:
+  - native
+  - LISEZ-MOI.md
+  - firebase.json
+  - firestore.rules
+  - storage.rules
+include:
+  - .well-known
