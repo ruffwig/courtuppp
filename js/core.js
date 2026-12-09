@@ -430,6 +430,19 @@ const FRIEND_KIND = {
   post: ['a publié une photo', '📸'], video: ['a publié une vidéo', '🎥'], text: ['a publié un post', '📝'], short: ['a publié un short', '🎬'],
   story: ['a ajouté une story', '⭕'], poll: ['a lancé un sondage', '📊'], match: ['organise un match', '🏀']
 };
+/** même notification à plusieurs joueurs : lots de 10, car les règles vérifient chaque destinataire (blocage) */
+async function notifyMany(ids, data) {
+  const list = [...new Set(ids)].filter(id => id && id !== S.uid);
+  for (let i = 0; i < list.length; i += 10) {
+    const b = db.batch();
+    list.slice(i, i + 10).forEach(toId => b.set(db.collection('notifications').doc(), { toId, read: false, seen: false, createdAt: TS(), ...data }));
+    await b.commit().catch(e => console.warn('notifications', e));
+  }
+}
+window.notifyMany = notifyMany;
+/** emails des joueurs (admins seulement) : id → email */
+async function privateEmails() { const m = new Map(); try { (await db.collection('private').get()).forEach(d => m.set(d.id, d.data().email || '')); } catch (e) {} return m; }
+window.privateEmails = privateEmails;
 function notifyFollowers(kind, extra = {}) {
   if (!S.uid || S.isGuest) return;
   const ids = new Set(S.me && S.me.followers || []);

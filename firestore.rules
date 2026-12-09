@@ -37,9 +37,11 @@ service cloud.firestore {
     // ── Joueurs ──
     match /players/{uid} {
       allow read: if signedIn();
-      allow create: if isMember() && uid == me() && request.resource.data.get('banned', false) == false;
+      // l'email n'a rien à faire dans un profil lisible par tous : il est dans private/{uid}
+      allow create: if isMember() && uid == me() && request.resource.data.get('banned', false) == false && !('email' in request.resource.data);
       allow update: if isAdmin()
-        || (isMember() && uid == me() && !changed().hasAny(['banned', 'bannedAt', 'bannedBy', 'warnings', 'lastWarning', 'lastWarningAt']))
+        || (isMember() && uid == me() && !changed().hasAny(['banned', 'bannedAt', 'bannedBy', 'warnings', 'lastWarning', 'lastWarningAt'])
+            && (!changed().hasAny(['email']) || !('email' in request.resource.data)))
         // suivre / ne plus suivre : on ne touche qu'à sa propre présence dans `followers`
         || (active() && onlyChanged(['followers']) &&
             request.resource.data.followers.toSet().difference(resource.data.get('followers', []).toSet())
@@ -50,6 +52,12 @@ service cloud.firestore {
     match /userStats/{uid} {
       allow read: if signedIn();
       allow write: if isAdmin() || (isMember() && uid == me());
+    }
+    // Données privées (email) : le joueur lui-même et les admins
+    match /private/{uid} {
+      allow read: if isAdmin() || (signedIn() && uid == me());
+      allow create, update: if isAdmin() || (signedIn() && uid == me() && request.resource.data.keys().hasOnly(['email', 'updatedAt']) && request.resource.data.email == request.auth.token.email);
+      allow delete: if isAdmin() || (signedIn() && uid == me());
     }
     match /admins/{uid} {
       allow read: if signedIn();

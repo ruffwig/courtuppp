@@ -159,14 +159,14 @@ async function runTool(name, i) {
       const f = pick(i.fields, Object.keys(COURT_FIELDS)); if (!Object.keys(f).length) return { erreur: 'aucun champ valide' };
       const t = await getCourt(i.court_id); if (!t) return { erreur: 'introuvable' };
       if (f.name && !t.originalName) f.originalName = t.name;
-      await db.collection('terrains').doc(i.court_id).update({ ...f, editedByAI: TS() });
+      await db.collection('terrains').doc(i.court_id).update({ ...f, editedByAI: TS() }); dropCourtCache();
       Object.assign(courtMap.get(i.court_id) || {}, f); syncCourtsSoon();
       logAction('IA : terrain modifié — ' + (f.name || t.name), '🤖');
       return { ok: true };
     }
     case 'delete_court': {
       const t = await getCourt(i.court_id);
-      await db.collection('terrains').doc(i.court_id).delete(); courtMap.delete(i.court_id); syncCourtsSoon();
+      await db.collection('terrains').doc(i.court_id).delete(); courtMap.delete(i.court_id); syncCourtsSoon(); dropCourtCache();
       logAction('IA : terrain supprimé — ' + ((t && t.name) || i.court_id) + ' (' + i.reason + ')', '🤖');
       return { ok: true };
     }
@@ -181,8 +181,8 @@ async function runTool(name, i) {
     case 'list_reports': return { signalements: adminReports.slice(0, 40).map(r => ({ id: r.id, type: r.type, motif: r.reason, details: r.details, cible: r.targetName, cible_id: r.targetId, post_id: r.postId, auteur_id: r.authorId, extrait: r.preview, par: r.reporterName, quand: toDate(r.createdAt) ? toDate(r.createdAt).toLocaleString('fr-FR') : '' })) };
     case 'resolve_report': { const r = adminReports.find(x => x.id === i.report_id) || { id: i.report_id }; await resolveReport(r, i.note || 'Traité par l\'assistant'); return { ok: true }; }
     case 'search_players': {
-      const q = i.query.toLowerCase(); const s = await db.collection('players').get();
-      return { joueurs: s.docs.map(d => ({ id: d.id, ...d.data() })).filter(p => [p.name, p.email, p.city].some(v => (v || '').toLowerCase().includes(q))).slice(0, 25).map(p => ({ id: p.id, nom: p.name, email: p.email, ville: p.city, xp: p.xp || 0, avertissements: p.warnings || 0, suspendu: !!p.banned })) };
+      const q = i.query.toLowerCase(); const s = await db.collection('players').get(); const em = await privateEmails();
+      return { joueurs: s.docs.map(d => ({ id: d.id, ...d.data(), email: em.get(d.id) || d.data().email || '' })).filter(p => [p.name, p.email, p.city].some(v => (v || '').toLowerCase().includes(q))).slice(0, 25).map(p => ({ id: p.id, nom: p.name, email: p.email, ville: p.city, xp: p.xp || 0, avertissements: p.warnings || 0, suspendu: !!p.banned })) };
     }
     case 'get_player': {
       const d = await db.collection('players').doc(i.player_id).get(); if (!d.exists) return { erreur: 'introuvable' };
@@ -202,7 +202,7 @@ async function runTool(name, i) {
     case 'delete_match': await db.collection('matches').doc(i.match_id).delete(); logAction('IA : match supprimé', '🤖'); return { ok: true };
     case 'send_broadcast': {
       const s = await db.collection('players').get(); const ids = s.docs.map(d => d.id).filter(id => id !== S.uid);
-      for (let k = 0; k < ids.length; k += 400) { const b = db.batch(); ids.slice(k, k + 400).forEach(id => b.set(db.collection('notifications').doc(), { toId: id, fromId: 'system', fromName: 'CourtUp', type: 'broadcast', title: 'Annonce', body: i.message, read: false, createdAt: TS() })); await b.commit(); }
+      for (let k = 0; k < ids.length; k += 10) { const b = db.batch(); ids.slice(k, k + 10).forEach(id => b.set(db.collection('notifications').doc(), { toId: id, fromId: 'system', fromName: 'CourtUp', type: 'broadcast', title: 'Annonce', body: i.message, read: false, createdAt: TS() })); await b.commit(); }
       logAction('IA : annonce à ' + ids.length + ' joueurs', '🤖'); return { ok: true, destinataires: ids.length };
     }
     case 'open_court_renamer': setTimeout(openRenamer, 200); return { ok: true, info: "L'outil de renommage est ouvert pour l'admin." };
@@ -636,7 +636,7 @@ async function runRenamer({ scope, target, filter, mode, model, engine, sh }) {
       log(`${p.source === 'officiel' ? '🏛️' : '📍'} ${esc(t.originalName || '—')} → <b>${esc(upd.name)}</b> <small style="color:var(--faint)">${esc(commune.nom)}</small>`);
     });
     courts.filter(t => !props.some(p => p.id === t.id)).forEach(t => { writes.update(db.collection('terrains').doc(t.id), { aiRenamedAt: TS(), aiSkipped: true }); t.aiRenamedAt = new Date(); t.aiSkipped = true; });
-    await writes.commit();
+    await writes.commit(); dropCourtCache();
     ren.done += courts.length; ren.changed += n; stats(); syncCourtsSoon();
   }
   /* Un département : ses communes, puis ville par ville */

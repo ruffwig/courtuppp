@@ -46,7 +46,7 @@ async function submitAuth(e) {
       const uid = cred.user.uid;
       S.pendingSignupName = pseudo;
       await db.collection('players').doc(uid).set({
-        id: uid, name: pseudo, email, level: 'Rookie', position: 'Meneur (PG)', city: '', bio: '',
+        id: uid, name: pseudo, level: 'Rookie', position: 'Meneur (PG)', city: '', bio: '',
         avatarUrl: '', online: true, xp: 0, followers: [], following: [],
         createdAt: TS(), lastSeen: TS(), termsVersion: TERMS_VERSION, acceptedTermsAt: TS()
       }, { merge: true });
@@ -91,16 +91,31 @@ function publishPresence(extra = {}) {
   if (!S.uid || S.isGuest) return;
   const prefs = lsGet('cu_prefs', {});
   const data = { id: S.uid, name: S.name, avatarUrl: S.avatar || '', online: prefs.online !== false, lastSeen: TS(), ...extra };
-  if (S.coords && prefs.geo !== false) { data.lat = S.coords.lat; data.lng = S.coords.lng; }
+  // position arrondie à ~1 km (distance approximative dans la liste des joueurs) + terrain où je suis, jamais l'adresse exacte
+  if (S.coords && prefs.geo !== false) { data.lat = +S.coords.lat.toFixed(2); data.lng = +S.coords.lng.toFixed(2); data.atCourt = typeof courtHere === 'function' ? courtHere() : null; }
+  lastPresenceAt = Date.now();
   db.collection('players').doc(S.uid).set(data, { merge: true }).catch(() => {});
 }
+let lastPresenceAt = 0, lastOfflineAt = 0;
 function setOffline() {
   if (!S.uid || S.isGuest) return Promise.resolve();
   return db.collection('players').doc(S.uid).set({ online: false, lastSeen: TS() }, { merge: true }).catch(() => {});
 }
-document.addEventListener('visibilitychange', () => { if (!S.uid) return; document.hidden ? setOffline() : publishPresence(); });
+// changer d'appli ne doit pas écrire à chaque fois : une écriture par minute au plus dans chaque sens
+document.addEventListener('visibilitychange', () => {
+  if (!S.uid) return;
+  if (document.hidden) { if (Date.now() - lastOfflineAt > 60000) { lastOfflineAt = Date.now(); setOffline(); } }
+  else if (Date.now() - lastPresenceAt > 60000 || lastOfflineAt > lastPresenceAt) publishPresence();
+});
 window.addEventListener('pagehide', () => setOffline());
 
+function savePrivateEmail(cleanPublic) {
+  const key = 'cu_priv_' + S.uid;
+  if (!cleanPublic && lsGet(key, '') === S.email) return;
+  db.collection('private').doc(S.uid).set({ email: S.email, updatedAt: TS() }, { merge: true })
+    .then(() => { lsSet(key, S.email); if (cleanPublic) return db.collection('players').doc(S.uid).update({ email: FV.delete() }); })
+    .catch(e => console.warn('email privé', e));
+}
 function isAdminEmail(email) { return !!email && CU_CONFIG.adminEmails.map(e => e.toLowerCase()).includes(email.toLowerCase()); }
 
 /* ───────── État de session ───────── */
@@ -153,7 +168,9 @@ async function refreshMe(user) {
     const p = pSnap.exists ? pSnap.data() : null;
     if (p && p.banned) { await auth.signOut(); return showAuth('Ce compte a été suspendu. Contacte ' + CU_CONFIG.supportEmail + '.'); }
     if (p) { applyMe(p); lsSet('cu_me_' + S.uid, { name: p.name, avatarUrl: p.avatarUrl, following: p.following || [], followers: p.followers || [], savedPosts: p.savedPosts || [], savedCourts: p.savedCourts || [], city: p.city, position: p.position, bio: p.bio, coverUrl: p.coverUrl, badges: p.badges || [] }); }
-    else if (!S.isGuest) await db.collection('players').doc(S.uid).set({ id: S.uid, name: S.name, email: S.email, level: 'Rookie', xp: 0, createdAt: TS() }, { merge: true }).catch(() => {});
+    else if (!S.isGuest) await db.collection('players').doc(S.uid).set({ id: S.uid, name: S.name, level: 'Rookie', xp: 0, createdAt: TS() }, { merge: true }).catch(() => {});
+    // l'email ne doit jamais être dans le profil public : il vit dans private/{uid} (moi + admins)
+    if (!S.isGuest && S.email) savePrivateEmail(p && 'email' in p);
     // conditions d'utilisation : à accepter une fois (comptes créés avant leur ajout)
     if (!S.isGuest && p && (p.termsVersion || 0) < TERMS_VERSION) setTimeout(() => askTerms(), 600);
     // premier lancement : accueil en 4 étapes (ville, jeu, terrains, notifications)

@@ -31,6 +31,23 @@ A.adminTab = el => {
   el.scrollIntoView({ inline: 'center', block: 'nearest', behavior: 'smooth' });
   renderAdmin();
 };
+/* Une fois par appareil admin : déplace les emails encore présents dans les profils publics vers private/{uid} */
+async function migrateEmails() {
+  if (lsGet('cu_mig_emails_v1', false)) return;
+  try {
+    if (S.isAdmin && S.email && isAdminEmail(S.email)) db.collection('admins').doc(S.uid).set({ name: S.name, addedAt: TS() }, { merge: true }).catch(() => {});
+    const snap = await db.collection('players').get();
+    const todo = snap.docs.filter(d => d.data().email);
+    for (let i = 0; i < todo.length; i += 200) {
+      const b = db.batch();
+      todo.slice(i, i + 200).forEach(d => { b.set(db.collection('private').doc(d.id), { email: d.data().email, updatedAt: TS() }, { merge: true }); b.update(d.ref, { email: FV.delete() }); });
+      await b.commit();
+    }
+    lsSet('cu_mig_emails_v1', true);
+    if (todo.length) toast(`${plural(todo.length, 'email')} mis à l'abri (profils publics nettoyés)`, '🔒');
+  } catch (e) { console.warn('migration emails', e); }
+}
+setTimeout(() => S.isAdmin && migrateEmails(), 4000);
 function renderAdmin() {
   if (!S.isAdmin) return;
   const body = $('#admin-body');
@@ -139,9 +156,9 @@ A.adminBroadcast = async () => {
     try {
       const snap = await db.collection('players').get();
       const ids = snap.docs.map(d => d.id).filter(id => id !== S.uid);
-      for (let i = 0; i < ids.length; i += 400) {
+      for (let i = 0; i < ids.length; i += 10) {
         const b = db.batch();
-        ids.slice(i, i + 400).forEach(id => b.set(db.collection('notifications').doc(), { toId: id, fromId: 'system', fromName: 'CourtUp', fromAvatar: '', type: 'broadcast', title: 'Annonce', body: text, read: false, seen: false, createdAt: TS() }));
+        ids.slice(i, i + 10).forEach(id => b.set(db.collection('notifications').doc(), { toId: id, fromId: 'system', fromName: 'CourtUp', fromAvatar: '', type: 'broadcast', title: 'Annonce', body: text, read: false, seen: false, createdAt: TS() }));
         await b.commit();
       }
       logAction('Annonce envoyée à ' + ids.length + ' joueurs', '📢');
@@ -153,10 +170,11 @@ A.adminAddAdmin = async () => {
   const email = await promptBox('Ajouter un administrateur', { text: "Email du compte CourtUp à promouvoir.", type: 'email', placeholder: 'joueur@exemple.fr', okText: 'Promouvoir', required: true });
   if (!email) return;
   try {
-    const s = await db.collection('players').where('email', '==', email.trim()).limit(1).get();
+    const s = await db.collection('private').where('email', '==', email.trim()).limit(1).get();
     if (s.empty) return toast('Aucun joueur avec cet email', '⚠️', 'err');
-    const d = s.docs[0];
-    await db.collection('admins').doc(d.id).set({ email: email.trim(), addedBy: S.uid, addedAt: TS() });
+    const d = await db.collection('players').doc(s.docs[0].id).get();
+    if (!d.exists) return toast('Aucun joueur avec cet email', '⚠️', 'err');
+    await db.collection('admins').doc(d.id).set({ name: d.data().name || '', addedBy: S.uid, addedAt: TS() });
     logAction('Admin ajouté : ' + (d.data().name || email), '🛡️');
     toast((d.data().name || email) + ' est maintenant admin', '🛡️');
   } catch (e) { toastErr('Promotion impossible', e); }
@@ -194,7 +212,7 @@ A.adminApprove = async el => {
   btnBusy(el, true);
   try {
     const { id, status, ...data } = t;
-    const ref = await db.collection('terrains').add({ ...data, ratings: data.ratings || {}, status: 'approved', approvedBy: S.uid, approvedAt: TS(), createdAt: data.createdAt || TS() });
+    const ref = await db.collection('terrains').add({ ...data, ratings: data.ratings || {}, status: 'approved', approvedBy: S.uid, approvedAt: TS(), createdAt: data.createdAt || TS() }); dropCourtCache();
     await db.collection('terrains_pending').doc(t.id).update({ status: 'approved', approvedId: ref.id, reviewedBy: S.uid, reviewedAt: TS() });
     notify(t.addedBy, { type: 'match', title: 'Terrain validé', body: `« ${t.name} » est maintenant sur la carte. Merci !`, courtId: ref.id });
     logAction('Terrain validé : ' + t.name, '✅');
@@ -265,7 +283,7 @@ A.openCleanup = async () => {
     if (!await confirmBox(`Supprimer ${plural(ids.length, 'terrain')} ?`, 'Ils disparaissent de la carte pour tout le monde. Action définitive.', 'Supprimer')) return;
     const btn = e.currentTarget; btnBusy(btn, true, 'Suppression…');
     try {
-      for (let i = 0; i < ids.length; i += 400) { const b = db.batch(); ids.slice(i, i + 400).forEach(id => b.delete(db.collection('terrains').doc(id))); await b.commit(); }
+      for (let i = 0; i < ids.length; i += 400) { const b = db.batch(); ids.slice(i, i + 400).forEach(id => b.delete(db.collection('terrains').doc(id))); await b.commit(); } dropCourtCache();
       ids.forEach(id => courtMap.delete(id)); syncCourts();
       logAction(`Nettoyage : ${ids.length} terrains supprimés`, '🧹'); toast(`${plural(ids.length, 'terrain')} supprimé${ids.length > 1 ? 's' : ''}`, '🧹'); sh.close();
     } catch (err) { btnBusy(btn, false); toastErr('Suppression impossible', err); }
@@ -331,7 +349,8 @@ async function adminPlayers(body) {
     const snap = await db.collection('players').get();
     const admins = await db.collection('admins').get().catch(() => null);
     const adminIds = new Set(admins ? admins.docs.map(d => d.id) : []);
-    const all = snap.docs.map(d => ({ id: d.id, ...d.data() })).map(p => ({ ...p, _admin: adminIds.has(p.id) || isAdminEmail(p.email) }))
+    const emails = await privateEmails();
+    const all = snap.docs.map(d => ({ id: d.id, ...d.data() })).map(p => ({ ...p, email: emails.get(p.id) || p.email || '' })).map(p => ({ ...p, _admin: adminIds.has(p.id) || isAdminEmail(p.email) }))
       .sort((a, b) => (toDate(b.lastSeen) || 0) - (toDate(a.lastSeen) || 0));
     body.innerHTML = `<label class="search-field"><i class="fa-solid fa-magnifying-glass"></i><input id="adm-p-q" placeholder="Nom, email ou ville"></label>
       <div class="chips chips-inline"><button class="chip active" data-pf="all">Tous (${all.length})</button><button class="chip" data-pf="online">En ligne</button><button class="chip" data-pf="banned">Suspendus</button><button class="chip" data-pf="warned">Avertis</button><button class="chip" data-pf="admin">Admins</button></div>
@@ -411,7 +430,7 @@ async function adminPlayerActions(pid) {
       }
       if (k === 'admin') {
         if (!await confirmBox('Nommer ' + name + ' administrateur ?', 'Il aura accès à toute la modération.', 'Confirmer', false)) return;
-        await db.collection('admins').doc(pid).set({ email: p.email || '', addedBy: S.uid, addedAt: TS() });
+        await db.collection('admins').doc(pid).set({ name: p.name || '', addedBy: S.uid, addedAt: TS() });
         logAction('Admin ajouté : ' + name, '🛡️'); toast(name + ' est admin', '🛡️');
       }
       if (k === 'unadmin') { await db.collection('admins').doc(pid).delete(); logAction('Admin retiré : ' + name, '🛡️'); toast('Droits admin retirés', '🛡️'); }

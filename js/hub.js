@@ -101,9 +101,9 @@ function confetti(el) {
     document.body.appendChild(c); setTimeout(() => c.remove(), 1200);
   }
 }
-async function loadHubWeather() {
-  if (Date.now() - hubWeatherAt < 15 * 60000 && hubWeather) return;
-  const c = S.coords || { lat: CU_CONFIG.defaultCenter[0], lng: CU_CONFIG.defaultCenter[1] };
+async function loadHubWeather(force) {
+  if (!force && Date.now() - hubWeatherAt < 15 * 60000 && hubWeather) return;
+  const c = S.coords || lsGet('cu_lastpos', null) || lsGet('cu_center', null) || { lat: CU_CONFIG.defaultCenter[0], lng: CU_CONFIG.defaultCenter[1] };
   const w = await fetchWeather(c.lat, c.lng); if (!w) return;
   hubWeatherAt = Date.now();
   const rain = /Pluie|Orage|Neige/.test(w.label);

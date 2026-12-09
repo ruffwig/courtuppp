@@ -55,15 +55,17 @@ const TERMS_HTML = `<div class="terms">
 </div>`;
 A.openTerms = (el, e) => { e && e.preventDefault(); sheet({ title: "Conditions d'utilisation", full: true, body: TERMS_HTML }); };
 function askTerms() {
-  if ($('.terms-gate')) return;
-  const sh = sheet({ title: 'Nouvelles règles de la communauté', full: true, cls: 'terms-gate', body: TERMS_HTML,
+  if ($('.scrim.open .terms-gate')) return;
+  // étape obligatoire : fermer la fenêtre sans accepter la fait revenir
+  let done = false;
+  const sh = sheet({ title: 'Nouvelles règles de la communauté', full: true, cls: 'terms-gate', body: TERMS_HTML, onClose: () => { if (!done) setTimeout(askTerms, 350); },
     foot: `<button class="btn btn-ghost" id="tg-no" style="flex:0 0 auto">Me déconnecter</button><button class="btn btn-ball" id="tg-ok">J'accepte</button>` });
   $('#tg-ok', sh.el).addEventListener('click', async e => {
     btnBusy(e.currentTarget, true);
-    try { await db.collection('players').doc(S.uid).set({ termsVersion: TERMS_VERSION, acceptedTermsAt: TS() }, { merge: true }); S.me.termsVersion = TERMS_VERSION; sh.close(); toast('Merci, bon jeu !', '🏀'); }
+    try { await db.collection('players').doc(S.uid).set({ termsVersion: TERMS_VERSION, acceptedTermsAt: TS() }, { merge: true }); S.me.termsVersion = TERMS_VERSION; done = true; sh.close(); toast('Merci, bon jeu !', '🏀'); }
     catch (err) { btnBusy(e.currentTarget, false); toastErr('Enregistrement impossible', err); }
   });
-  $('#tg-no', sh.el).addEventListener('click', () => { sh.close(); logout(); });
+  $('#tg-no', sh.el).addEventListener('click', () => { done = true; sh.close(); logout(); });
 }
 window.askTerms = askTerms;
 

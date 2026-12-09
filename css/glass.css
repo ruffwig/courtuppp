@@ -751,3 +751,7 @@ body.kb-open .st-panel.st-sheet{padding-bottom:12px}
 .st-cap textarea{flex:1;min-height:170px;background:rgba(255,255,255,.08);border:0;border-radius:14px;color:#fff;padding:12px;font-size:16px;resize:none;outline:none}
 .st-pub{width:100%}
 @media (min-width:700px){.studio.labels .st-tools span,.st-tools span{opacity:1;translate:none}}
+/* v12.1 */
+.terms-gate [data-close]{display:none}
+.hc-skel{display:flex;gap:10px;overflow:hidden}
+.hc-skel i{flex:none;width:200px;height:64px;border-radius:16px;background:linear-gradient(90deg,var(--surface) 25%,var(--surface-2) 50%,var(--surface) 75%);background-size:200% 100%;animation:shine 1.2s linear infinite}

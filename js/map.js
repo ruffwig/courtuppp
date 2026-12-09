@@ -23,7 +23,7 @@ function courtRating(t) {
 /** Joueurs CourtUp sur le terrain en ce moment : en ligne à moins de 120 m, ou check-in actif */
 function playersAt(t) {
   const R = CU_CONFIG.courtRadius; const out = new Map();
-  S.players.forEach(p => { if (isOnline(p) && p.lat && p.lng && distM(p.lat, p.lng, t.lat, t.lng) <= R) out.set(p.id, p); });
+  S.players.forEach(p => { if (isOnline(p) && ('atCourt' in p ? p.atCourt === t.id : p.lat && p.lng && distM(p.lat, p.lng, t.lat, t.lng) <= R)) out.set(p.id, p); });
   const me = S.playersById[S.uid];
   if (me && S.coords && distM(S.coords.lat, S.coords.lng, t.lat, t.lng) <= R) out.set(S.uid, { ...me, id: S.uid, name: S.name, avatarUrl: S.avatar });
   (S.checkins || []).forEach(c => { if (c.courtId === t.id && !out.has(c.userId)) out.set(c.userId, { id: c.userId, name: c.userName, avatarUrl: c.avatarUrl, checkin: true }); });
@@ -61,8 +61,6 @@ function applyMapTheme() {
 
 /* ───────── Terrains : chargement par zone (la base en contient ~15 000) ───────── */
 const courtMap = new Map();
-const loadedBands = [];      // bandes de latitude déjà chargées [sud, nord]
-let bandLoading = null;
 function syncCourts() {
   S.courts = [...courtMap.values()];
   renderMarkers(); renderTerrainsPage(); renderMiniMapSoon();
@@ -73,19 +71,43 @@ function upsertCourt(id, d) {
   if (typeof d.lat !== 'number' || typeof d.lng !== 'number') return;
   courtMap.set(id, { id, ...d });
 }
-/** Charge les terrains dont la latitude est dans [lat-span ; lat+span] (requête simple, sans index composite) */
-async function loadCourtsAround(lat, lng, span = 0.12) {
-  const s = +(lat - span).toFixed(3), n = +(lat + span).toFixed(3);
-  if (loadedBands.some(([a, b]) => a <= s && b >= n)) return;
-  if (bandLoading) await bandLoading.catch(() => {});
-  if (loadedBands.some(([a, b]) => a <= s && b >= n)) return;
-  bandLoading = db.collection('terrains').where('lat', '>=', s).where('lat', '<=', n).limit(1500).get().then(snap => {
-    snap.forEach(d => upsertCourt(d.id, d.data()));
-    if (snap.size < 1500) loadedBands.push([s, n]);
+/* Terrains chargés par cellules de 0,25° de latitude (requête simple, sans index composite),
+   gardées 6 h sur l'appareil (IndexedDB) : on ne relit plus des centaines de terrains à chaque ouverture.
+   Les nouveaux terrains arrivent quand même en direct (écoute des 25 derniers ajoutés). */
+const CELL = 0.25, CELL_TTL = 6 * 3600e3;
+const courtCache = (() => {
+  let dbp = null;
+  const open = () => dbp || (dbp = new Promise((res, rej) => { const r = indexedDB.open('courtup', 1); r.onupgradeneeded = () => r.result.createObjectStore('cells'); r.onsuccess = () => res(r.result); r.onerror = () => rej(r.error); }));
+  const tx = (mode, fn) => open().then(d => new Promise(res => { const t = d.transaction('cells', mode), st = t.objectStore('cells'); const q = fn(st); t.oncomplete = () => res(q && q.result); t.onerror = () => res(null); })).catch(() => null);
+  return { get: k => tx('readonly', st => st.get(k)), set: (k, v) => tx('readwrite', st => st.put(v, k)), clear: () => tx('readwrite', st => st.clear()) };
+})();
+const plainData = d => { const o = {}; for (const k in d) { const v = d[k]; o[k] = v && typeof v.toMillis === 'function' ? v.toMillis() : v; } return o; };
+const loadedCells = new Map();
+function loadCell(k) {
+  if (loadedCells.has(k)) return loadedCells.get(k);
+  const p = (async () => {
+    const key = 'c' + k, cached = await courtCache.get(key);
+    if (cached && cached.docs) { cached.docs.forEach(([id, d]) => upsertCourt(id, d)); syncCourtsSoon(); if (Date.now() - cached.at < CELL_TTL) return; }
+    const snap = await db.collection('terrains').where('lat', '>=', +(k * CELL).toFixed(3)).where('lat', '<', +((k + 1) * CELL).toFixed(3)).limit(2500).get();
+    const docs = [];
+    snap.forEach(d => { const data = plainData(d.data()); upsertCourt(d.id, data); docs.push([d.id, data]); });
     syncCourtsSoon();
-  });
-  try { await bandLoading; } catch (e) { console.warn('terrains', e); } finally { bandLoading = null; }
+    courtCache.set(key, { at: Date.now(), docs });
+  })();
+  loadedCells.set(k, p);
+  p.catch(e => { loadedCells.delete(k); console.warn('terrains', e); });
+  return p;
 }
+async function loadCourtsAround(lat, lng, span = 0.12) {
+  const ps = [];
+  for (let k = Math.floor((lat - span) / CELL); k <= Math.floor((lat + span) / CELL); k++) ps.push(loadCell(k));
+  courtsLoading++;
+  try { await Promise.all(ps); } catch (e) {} finally { courtsLoading--; renderMiniMapSoon && renderMiniMapSoon(); }
+}
+let courtsLoading = 0;
+/** après une modification d'un terrain : le cache local sera relu */
+function dropCourtCache() { courtCache.clear(); }
+window.dropCourtCache = dropCourtCache;
 /** Terrain par id (cache ou Firestore) */
 async function getCourt(id, fresh = false) {
   if (!id) return null;
@@ -267,7 +289,7 @@ function setMapGestures() {
 }
 let pendingView = null;
 function homeCenter() {
-  const c = lsGet('cu_center', null);
+  const c = lsGet('cu_center', null) || lsGet('cu_lastpos', null);
   if (c && c.lat) return { lat: c.lat, lng: c.lng, z: 13 };
   return { lat: CU_CONFIG.defaultCenter[0], lng: CU_CONFIG.defaultCenter[1], z: 13 };
 }
@@ -306,7 +328,7 @@ function renderMiniMap() {
   list.innerHTML = near.length ? near.map(([d, t]) => {
     const n = playersAt(t).length, r = courtRating(t);
     return `<button class="hc-card" data-act="hcCourt" data-id="${esc(t.id)}"><img src="${esc(courtImg(t))}" alt="" loading="lazy" onerror="this.src='${COURT_IMG}'"><div><b>${esc(t.name || 'Terrain')}</b><small>${fmtDist(d)}${n ? ` · <span class="hc-n">${n} sur place</span>` : r.n ? ` · ★ ${r.avg.toFixed(1).replace('.', ',')}` : ''}</small></div></button>`;
-  }).join('') : `<div class="hc-empty">${S.coords ? 'Aucun terrain connu à moins de 15 km.' : 'Active ta position pour voir les terrains autour de toi.'} <button class="link-btn" data-act="openFullMap" data-focus="add">Ajouter un terrain</button></div>`;
+  }).join('') : courtsLoading ? `<div class="hc-skel"><i></i><i></i><i></i></div>` : `<div class="hc-empty">${S.coords ? 'Aucun terrain connu à moins de 15 km.' : 'Active ta position pour voir les terrains autour de toi.'} <button class="link-btn" data-act="openFullMap" data-focus="add">Ajouter un terrain</button></div>`;
 }
 const renderMiniMapSoon = debounce(() => { if (S.view === 'home') renderMiniMap(); }, 250);
 A.hcCourt = (el, e) => { e && e.stopPropagation(); openCourtById(el.dataset.id); };
@@ -325,11 +347,20 @@ function startGeo() {
   if (!navigator.geolocation || lsGet('cu_prefs', {}).geo === false) return;
   if (geoWatch != null) return;
   let lastPub = 0;
+  let lastLL = null, lastCourt = undefined;
   geoWatch = navigator.geolocation.watchPosition(pos => {
     S.coords = { lat: pos.coords.latitude, lng: pos.coords.longitude };
     placeMe();
-    if (firstFix) { firstFix = false; if (map) map.setView([S.coords.lat, S.coords.lng], 14); loadCourtsAround(S.coords.lat, S.coords.lng, 0.15); renderTerrainsPage(); renderMiniMapSoon(); }
-    if (Date.now() - lastPub > 60000) { lastPub = Date.now(); publishPresence(); checkArrival(); }
+    if (firstFix) {
+      firstFix = false; if (map) map.setView([S.coords.lat, S.coords.lng], 14); loadCourtsAround(S.coords.lat, S.coords.lng, 0.15); renderTerrainsPage(); renderMiniMapSoon();
+      const prev = lsGet('cu_lastpos', null);
+      lsSet('cu_lastpos', { lat: +S.coords.lat.toFixed(2), lng: +S.coords.lng.toFixed(2) });
+      if (!prev || distM(prev.lat, prev.lng, S.coords.lat, S.coords.lng) > 20000) { typeof loadHubWeather === 'function' && loadHubWeather(true); }
+    }
+    // présence publiée seulement si on a vraiment bougé (150 m) ou changé de terrain, et au plus toutes les 90 s
+    const court = courtHere();
+    const moved = !lastLL || distM(lastLL.lat, lastLL.lng, S.coords.lat, S.coords.lng) > 150;
+    if ((moved || court !== lastCourt) && Date.now() - lastPub > 90000) { lastPub = Date.now(); lastLL = { ...S.coords }; lastCourt = court; publishPresence(); checkArrival(); }
   }, err => { if (err.code === 1) console.info('Géolocalisation refusée'); }, { enableHighAccuracy: true, maximumAge: 15000, timeout: 20000 });
 }
 function placeMe() {
@@ -348,6 +379,14 @@ A.locateMe = () => {
   }, () => toast('Autorise la localisation dans ton navigateur', '📍', 'err'), { enableHighAccuracy: true, timeout: 15000 });
 };
 
+/** terrain sur lequel je me trouve (dans le rayon), ou null */
+function courtHere() {
+  if (!S.coords) return null;
+  let best = null, bd = Infinity;
+  S.courts.forEach(t => { const d = distM(S.coords.lat, S.coords.lng, t.lat, t.lng); if (d < bd) { bd = d; best = t; } });
+  return best && bd <= CU_CONFIG.courtRadius ? best.id : null;
+}
+window.courtHere = courtHere;
 /* Notifie les abonnés quand j'arrive sur un terrain (une fois par terrain et par jour) */
 function checkArrival() {
   if (!S.coords || S.isGuest) return;
@@ -358,14 +397,8 @@ function checkArrival() {
   if (lsGet(key, false)) return; lsSet(key, true);
   publishPresence({ lastCourt: best.name || '', lastCourtId: best.id });
   const followers = (S.me.followers || []).slice(0, 400);
-  if (!followers.length) return;
-  const batch = db.batch();
-  followers.forEach(fid => batch.set(db.collection('notifications').doc(), {
-    toId: fid, fromId: S.uid, fromName: S.name, fromAvatar: S.avatar || '', type: 'court_arrival',
-    courtId: best.id, courtName: best.name || 'un terrain', title: 'Sur le terrain', body: `${S.name} est à ${best.name || 'un terrain'}`,
-    read: false, seen: false, createdAt: TS()
-  }));
-  batch.commit().catch(() => {});
+  notifyMany(followers, { fromId: S.uid, fromName: S.name, fromAvatar: S.avatar || '', type: 'court_arrival',
+    courtId: best.id, courtName: best.name || 'un terrain', title: 'Sur le terrain', body: `${S.name} est à ${best.name || 'un terrain'}` });
 }
 
 /* ───────── Recherche ───────── */
@@ -564,7 +597,7 @@ A.courtAddPhoto = async el => {
   try {
     const m = await uploadMedia(f, 'courts');
     const t = courtById(el.dataset.id);
-    await db.collection('terrains').doc(t.id).update(safeUrl(t.imageUrl) ? { photos: FV.arrayUnion(m.url) } : { imageUrl: m.url });
+    await db.collection('terrains').doc(t.id).update(safeUrl(t.imageUrl) ? { photos: FV.arrayUnion(m.url) } : { imageUrl: m.url }); dropCourtCache();
     getCourt(t.id, true);
     toast('Photo ajoutée, merci !', '📸'); addXP(3);
   } catch (e) { toastErr('Photo non ajoutée', e); }
@@ -607,7 +640,7 @@ A.rateCourt = async el => {
   $$('.stars button', el.parentElement).forEach((b, i) => b.classList.toggle('on', i < n));
   try {
     const first = !((courtById(id).ratings || {})[S.uid]);
-    await db.collection('terrains').doc(id).update({ ['ratings.' + S.uid]: n });
+    await db.collection('terrains').doc(id).update({ ['ratings.' + S.uid]: n }); dropCourtCache();
     const c = courtMap.get(id); if (c) { c.ratings = { ...(c.ratings || {}), [S.uid]: n }; syncCourtsSoon(); }
     toast(`Merci ! ${n} étoile${n > 1 ? 's' : ''}`, '⭐'); if (first) { addXP(2); track('court'); }
   } catch (e) { toastErr('Note non enregistrée', e); }
@@ -730,14 +763,8 @@ async function notifyAdmins(data) {
     const ids = new Set();
     const a = await db.collection('admins').get().catch(() => null);
     if (a) a.forEach(d => ids.add(d.id));
-    for (const email of CU_CONFIG.adminEmails) {
-      const s = await db.collection('players').where('email', '==', email).limit(3).get().catch(() => null);
-      if (s) s.forEach(d => ids.add(d.id));
-    }
     ids.delete(S.uid);
-    const batch = db.batch();
-    ids.forEach(id => batch.set(db.collection('notifications').doc(), { toId: id, fromId: S.uid, fromName: S.name, fromAvatar: S.avatar || '', read: false, seen: false, createdAt: TS(), ...data }));
-    if (ids.size) await batch.commit();
+    await notifyMany([...ids], { fromId: S.uid, fromName: S.name, fromAvatar: S.avatar || '', ...data });
   } catch (e) { console.warn('notifyAdmins', e); }
 }
 

@@ -24,7 +24,7 @@ function startApp() {
   startAdmin();
 
   if (!S.isGuest) {
-    setInterval(() => { if (!document.hidden) publishPresence(); }, 3 * 60 * 1000);
+    setInterval(() => { if (!document.hidden && Date.now() - lastPresenceAt > 8 * 60000) publishPresence(); }, 60 * 1000);
   }
   // relance la géoloc si déjà autorisée (sans redemander)
   if (navigator.permissions && navigator.permissions.query) {

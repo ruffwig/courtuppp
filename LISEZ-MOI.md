@@ -1,3 +1,12 @@
+# CourtUp v12.1
+
+**Corrections v12.1**
+- **Confidentialité** : les emails ne sont plus dans les profils publics (tout joueur connecté pouvait les lire). Ils sont dans un espace privé lisible seulement par le joueur et les admins ; les comptes existants sont migrés automatiquement à l'ouverture de l'admin. La position publiée est arrondie à ~1 km, et « sur le terrain » ne dépend plus de la position exacte mais du terrain où l'on se trouve.
+- **Quota Firebase** : les terrains sont gardés 6 h sur l'appareil (au lieu d'être relus à chaque ouverture), la présence n'est plus écrite à chaque changement d'appli ni à chaque mètre parcouru (seulement si on bouge de 150 m, si on change de terrain, ou toutes les 8 min). Beaucoup moins de lectures et d'écritures, donc de marge sur l'offre gratuite.
+- **Notifications groupées** (arrivée sur un terrain, alertes admins, annonces) : envoyées par lots de 10, sinon les règles de sécurité refusaient tout le lot.
+- **Accueil** : l'app démarre directement sur ta dernière position connue (terrains et météo), au lieu de Montpellier ; squelette de chargement au lieu de « aucun terrain » pendant le chargement.
+- **Conditions d'utilisation** : la fenêtre ne peut plus être fermée sans accepter (ou se déconnecter).
+
 # CourtUp v12
 
 **Nouveautés v12 — stories et shorts façon Instagram**
