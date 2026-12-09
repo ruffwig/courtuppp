@@ -79,12 +79,19 @@ function loadElo(force) {
   elo.loading = db.collection('matchResults').orderBy('at', 'desc').limit(500).get().then(s => {
     elo.ratings.clear(); elo.games.clear(); elo.wins.clear();
     elo.results = s.docs.map(d => ({ id: d.id, ...d.data() }));
-    elo.results.forEach(r => Object.entries(r.elo || {}).forEach(([uid, dl]) => {
-      elo.ratings.set(uid, (elo.ratings.get(uid) || ELO0) + (+dl || 0));
-      elo.games.set(uid, (elo.games.get(uid) || 0) + 1);
-      const won = (r.teamA || []).includes(uid) ? r.scoreA > r.scoreB : r.scoreB > r.scoreA;
-      if (won) elo.wins.set(uid, (elo.wins.get(uid) || 0) + 1);
-    }));
+    // la cote est recalculée ici, match par match dans l'ordre, à partir des équipes et du score :
+    // les valeurs « elo » écrites dans la base sont ignorées (impossible de se gonfler la cote)
+    const team = t => (Array.isArray(t) ? t : []).filter(u => typeof u === 'string' && u).slice(0, 15);
+    elo.results.slice().sort((x, y) => (toDate(x.at) || 0) - (toDate(y.at) || 0)).forEach(r => {
+      const A = team(r.teamA), B = team(r.teamB).filter(u => !A.includes(u));
+      const a = Math.max(0, Math.min(300, Math.round(+r.scoreA) || 0)), b = Math.max(0, Math.min(300, Math.round(+r.scoreB) || 0));
+      if (!A.length || !B.length) return;
+      Object.entries(eloDeltas(A, B, a, b)).forEach(([uid, dl]) => {
+        elo.ratings.set(uid, (elo.ratings.get(uid) || ELO0) + dl);
+        elo.games.set(uid, (elo.games.get(uid) || 0) + 1);
+        if (A.includes(uid) ? a > b : b > a) elo.wins.set(uid, (elo.wins.get(uid) || 0) + 1);
+      });
+    });
     elo.loaded = true; paintElo();
   }).catch(e => { console.warn('elo', e); elo.loading = null; });
   return elo.loading;

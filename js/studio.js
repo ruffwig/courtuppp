@@ -208,7 +208,7 @@
       const s = $q('#st-strip');
       if (!s.childElementCount) {
         const thumb = kind === 'image' ? `<img src="${local}" alt="">` : kind === 'video' ? `<canvas></canvas>` : `<i style="background:${E.bg}"></i>`;
-        s.innerHTML = FX_FILTERS.map(f => `<button data-f="${f.id}" class="${f.id === E.filter ? 'on' : ''}"><span style="${f.css ? `filter:${f.css}` : ''}">${thumb}${f.ov ? `<em style="background:${f.ov};mix-blend-mode:${f.blend}"></em>` : ''}</span><small>${f.name}</small></button>`).join('');
+        s.innerHTML = FX_FILTERS.map(f => `<button data-f="${esc(f.id)}" class="${f.id === E.filter ? 'on' : ''}"><span style="${f.css ? `filter:${f.css}` : ''}">${thumb}${f.ov ? `<em style="background:${f.ov};mix-blend-mode:${f.blend}"></em>` : ''}</span><small>${f.name}</small></button>`).join('');
         if (kind === 'video') { const v = scene.querySelector('video'); $$('canvas', s).forEach(c => { c.width = 90; c.height = 160; const x = c.getContext('2d'); const draw = () => { try { const r = Math.max(90 / v.videoWidth, 160 / v.videoHeight); x.drawImage(v, (90 - v.videoWidth * r) / 2, (160 - v.videoHeight * r) / 2, v.videoWidth * r, v.videoHeight * r); } catch (e) {} }; v.readyState >= 2 ? draw() : v.addEventListener('loadeddata', draw, { once: true }); }); }
         s.addEventListener('click', e => { const b = e.target.closest('[data-f]'); if (b) setFilter(b.dataset.f, true); });
       }

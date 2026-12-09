@@ -86,6 +86,12 @@ async function submitAuth(e) {
   if (authMode === 'signup' && pseudo.length < 2) return err.textContent = 'Choisis un pseudo (2 caractères minimum).';
   if (!email || !pass) return err.textContent = 'Renseigne ton email et ton mot de passe.';
   if (pass.length < 6) return err.textContent = 'Le mot de passe doit faire 6 caractères minimum.';
+  // nouveaux comptes : mot de passe solide (8 caractères, lettres et chiffres, pas un mot de passe courant)
+  if (authMode === 'signup') {
+    if (pass.length < 8 || !/[A-Za-zÀ-ÿ]/.test(pass) || !/\d/.test(pass)) return err.textContent = 'Mot de passe trop faible : 8 caractères minimum, avec des lettres et des chiffres.';
+    if (/^(azerty|qwerty|password|motdepasse|basket|courtup|123456|abc123)/i.test(pass) || pass.toLowerCase().includes(pseudo.toLowerCase()) && pseudo.length > 2) return err.textContent = 'Mot de passe trop facile à deviner : choisis-en un autre.';
+    if (/court ?up|admin|mod[ée]rat/i.test(pseudo)) return err.textContent = 'Ce pseudo est réservé.';
+  }
   if (authMode === 'signup' && isOffensive(pseudo)) return err.textContent = 'Ce pseudo contient un mot interdit.';
   if (authMode === 'signup' && !$('#auth-terms').checked) return err.textContent = "Accepte les conditions d'utilisation pour créer ton compte.";
   btnBusy(btn, true, authMode === 'login' ? 'Connexion…' : 'Création…');

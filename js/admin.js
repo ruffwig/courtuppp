@@ -188,11 +188,11 @@ function courtCardHTML(t, pending) {
     <div class="row">${avatar(t.addedByName, t.addedByAvatar, t.addedBy)}<div class="row-main"><b>${esc(t.name || 'Sans nom')}</b><small>Par ${esc(t.addedByName || '?')}, ${relTime(t.createdAt)}</small></div></div>
     <div class="court-tags" style="margin:10px 0 0">${[t.type, t.sol, t.etat, t.panneau, t.arceau, t.parking].filter(Boolean).map(v => `<span class="tag">${esc(v)}</span>`).join('')}</div>
     <div class="adm-actions">
-      ${pending ? `<button class="btn btn-green btn-sm" data-act="adminApprove" data-id="${t.id}"><i class="fa-solid fa-check"></i> Valider</button>
-        <button class="btn btn-danger btn-sm" data-act="adminReject" data-id="${t.id}"><i class="fa-solid fa-xmark"></i> Refuser</button>` : ''}
-      <button class="btn btn-ghost btn-sm" data-act="adminEditCourt" data-id="${t.id}" data-col="${pending ? 'terrains_pending' : 'terrains'}"><i class="fa-solid fa-pen"></i> Modifier</button>
-      <button class="btn btn-ghost btn-sm" data-act="adminLocate" data-lat="${t.lat}" data-lng="${t.lng}" data-id="${pending ? '' : t.id}"><i class="fa-solid fa-map-location-dot"></i> Carte</button>
-      ${pending ? '' : `<button class="btn btn-danger btn-sm" data-act="adminDeleteCourt" data-id="${t.id}"><i class="fa-solid fa-trash"></i></button>`}
+      ${pending ? `<button class="btn btn-green btn-sm" data-act="adminApprove" data-id="${esc(t.id)}"><i class="fa-solid fa-check"></i> Valider</button>
+        <button class="btn btn-danger btn-sm" data-act="adminReject" data-id="${esc(t.id)}"><i class="fa-solid fa-xmark"></i> Refuser</button>` : ''}
+      <button class="btn btn-ghost btn-sm" data-act="adminEditCourt" data-id="${esc(t.id)}" data-col="${pending ? 'terrains_pending' : 'terrains'}"><i class="fa-solid fa-pen"></i> Modifier</button>
+      <button class="btn btn-ghost btn-sm" data-act="adminLocate" data-lat="${esc(t.lat)}" data-lng="${esc(t.lng)}" data-id="${pending ? '' : t.id}"><i class="fa-solid fa-map-location-dot"></i> Carte</button>
+      ${pending ? '' : `<button class="btn btn-danger btn-sm" data-act="adminDeleteCourt" data-id="${esc(t.id)}"><i class="fa-solid fa-trash"></i></button>`}
     </div></div>`;
 }
 function adminPendingView(body) {
@@ -455,14 +455,14 @@ function adminReportsView(body) {
         <div style="color:var(--muted);font-size:13.5px">Concerne ${esc(r.targetName || r.targetId || '?')}, signalé par ${esc(r.reporterName || '?')} ${relTime(r.createdAt)}</div>
         ${r.details ? `<p style="margin-top:6px;font-size:14px">${esc(r.details)}</p>` : ''}
         ${r.preview ? `<p style="margin-top:6px;font-size:14px;padding:8px 10px;border-radius:10px;background:var(--surface-2)">${esc(r.preview)}</p>` : ''}
-        ${r.mediaUrl && safeUrl(r.mediaUrl) ? (r.mediaType === 'video' ? `<video class="adm-media" src="${esc(safeUrl(r.mediaUrl))}#t=0.1" preload="metadata" onclick="this.classList.toggle('show')"></video>` : `<img class="adm-media" src="${esc(safeUrl(r.mediaUrl))}" alt="" onclick="this.classList.toggle('show')">`) + '<div style="font-size:11.5px;color:var(--faint)">Flouté : touche pour afficher</div>' : ''}</div></div>
+        ${r.mediaUrl && safeUrl(r.mediaUrl) ? (r.mediaType === 'video' ? `<video class="adm-media" src="${esc(safeUrl(r.mediaUrl))}#t=0.1" preload="metadata" data-toggle="show"></video>` : `<img class="adm-media" src="${esc(safeUrl(r.mediaUrl))}" alt="" data-toggle="show">`) + '<div style="font-size:11.5px;color:var(--faint)">Flouté : touche pour afficher</div>' : ''}</div></div>
     <div class="adm-actions">
-      <button class="btn btn-ghost btn-sm" data-act="reportView" data-id="${r.id}"><i class="fa-solid fa-eye"></i> Voir</button>
-      ${r.type === 'post' ? `<button class="btn btn-danger btn-sm" data-act="reportDeletePost" data-id="${r.id}"><i class="fa-solid fa-trash"></i> Supprimer le post</button>` : ''}
-      ${r.msgPath ? `<button class="btn btn-danger btn-sm" data-act="reportDeleteMsg" data-id="${r.id}"><i class="fa-solid fa-trash"></i> Supprimer le message</button>` : ''}
-      ${r.type === 'story' ? `<button class="btn btn-danger btn-sm" data-act="reportDeleteStory" data-id="${r.id}"><i class="fa-solid fa-trash"></i> Supprimer la story</button>` : ''}
-      ${r.authorId || r.type === 'player' ? `<button class="btn btn-ghost btn-sm" data-act="reportUser" data-id="${r.id}"><i class="fa-solid fa-gavel"></i> Sanctionner</button>` : ''}
-      <button class="btn btn-green btn-sm" data-act="reportResolve" data-id="${r.id}"><i class="fa-solid fa-check"></i> Traité</button>
+      <button class="btn btn-ghost btn-sm" data-act="reportView" data-id="${esc(r.id)}"><i class="fa-solid fa-eye"></i> Voir</button>
+      ${r.type === 'post' ? `<button class="btn btn-danger btn-sm" data-act="reportDeletePost" data-id="${esc(r.id)}"><i class="fa-solid fa-trash"></i> Supprimer le post</button>` : ''}
+      ${r.msgPath ? `<button class="btn btn-danger btn-sm" data-act="reportDeleteMsg" data-id="${esc(r.id)}"><i class="fa-solid fa-trash"></i> Supprimer le message</button>` : ''}
+      ${r.type === 'story' ? `<button class="btn btn-danger btn-sm" data-act="reportDeleteStory" data-id="${esc(r.id)}"><i class="fa-solid fa-trash"></i> Supprimer la story</button>` : ''}
+      ${r.authorId || r.type === 'player' ? `<button class="btn btn-ghost btn-sm" data-act="reportUser" data-id="${esc(r.id)}"><i class="fa-solid fa-gavel"></i> Sanctionner</button>` : ''}
+      <button class="btn btn-green btn-sm" data-act="reportResolve" data-id="${esc(r.id)}"><i class="fa-solid fa-check"></i> Traité</button>
     </div></div>`).join('');
 }
 const repById = id => adminReports.find(r => r.id === id) || {};
@@ -514,7 +514,7 @@ async function adminPosts(body) {
         <div class="row-main"><b>${esc(p.authorName || 'Joueur')}</b><small>${esc((POST_TYPES[p.type] || POST_TYPES.general)[1] || 'Publication')} ${relTime(p.createdAt)}, ${Object.keys(p.likes || {}).length} j'aime</small></div>
         ${m && m.type === 'image' ? `<img src="${esc(safeUrl(m.url))}" alt="" style="width:52px;height:52px;border-radius:12px;object-fit:cover">` : m ? '<i class="fa-solid fa-film" style="font-size:22px;color:var(--faint)"></i>' : ''}</div>
         <p style="margin-top:8px;font-size:14px;color:var(--muted)">${esc((p.text || p.question || '').slice(0, 160))}</p>
-        <div class="adm-actions"><button class="btn btn-ghost btn-sm" data-act="openPostSheet" data-id="${d.id}"><i class="fa-solid fa-eye"></i> Voir</button><button class="btn btn-danger btn-sm" data-act="adminDelPost" data-id="${d.id}"><i class="fa-solid fa-trash"></i> Supprimer</button><button class="btn btn-ghost btn-sm" data-act="adminPlayer" data-id="${esc(p.authorId)}"><i class="fa-solid fa-gavel"></i> Auteur</button></div></div>`;
+        <div class="adm-actions"><button class="btn btn-ghost btn-sm" data-act="openPostSheet" data-id="${esc(d.id)}"><i class="fa-solid fa-eye"></i> Voir</button><button class="btn btn-danger btn-sm" data-act="adminDelPost" data-id="${esc(d.id)}"><i class="fa-solid fa-trash"></i> Supprimer</button><button class="btn btn-ghost btn-sm" data-act="adminPlayer" data-id="${esc(p.authorId)}"><i class="fa-solid fa-gavel"></i> Auteur</button></div></div>`;
     }).join('');
   } catch (e) { body.innerHTML = failBox(e); }
 }
@@ -525,7 +525,7 @@ function adminMatches(body) {
   if (!matches.length) { body.innerHTML = `<div class="empty">Aucun match</div>`; return; }
   body.innerHTML = matches.map(m => `<div class="adm-card"><div class="row"><div class="match-format" style="width:46px;height:46px;font-size:14px">${esc(matchFormat(m))}</div>
     <div class="row-main"><b>${esc(m.title || 'Match')}</b><small>${esc(m.loc || '?')}, par ${esc(m.createdByName || '?')}</small><small>${esc(whenLabel(m))}, ${(m.playerIds || []).length} inscrits${matchExpired(m) ? ', terminé' : ''}</small></div>
-    <button class="btn btn-danger btn-xs" data-act="adminDelMatch" data-id="${m.id}"><i class="fa-solid fa-trash"></i></button></div></div>`).join('');
+    <button class="btn btn-danger btn-xs" data-act="adminDelMatch" data-id="${esc(m.id)}"><i class="fa-solid fa-trash"></i></button></div></div>`).join('');
 }
 A.adminDelMatch = async el => {
   const m = matches.find(x => x.id === el.dataset.id) || {};

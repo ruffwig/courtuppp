@@ -65,7 +65,7 @@ function renderHub() {
     <div class="hub-grid">${SHORTCUTS.map(([k, i, l, soon]) => `<button class="hub-tile" data-act="hubGo" data-k="${k}"><span class="hub-ico"><i class="fa-solid ${i}"></i></span><span>${l}</span>${soon ? `<em>${soon}</em>` : ''}</button>`).join('')}</div>
     <div class="block-head"><h2><span class="live-dot"></span>En direct sur les terrains</h2><button class="link-btn" data-act="hubGo" data-k="live">Tout voir</button></div>
     <div class="hub-row">${live.length ? live.slice(0, 8).map(l => `<button class="live-card" data-act="hubCourt" data-id="${esc(l.id)}">
-        <img src="${esc(l.court ? courtImg(l.court) : COURT_IMG)}" alt="" loading="lazy" onerror="this.src='${COURT_IMG}'">
+        <img src="${esc(l.court ? courtImg(l.court) : COURT_IMG)}" alt="" loading="lazy" data-fb="court">
         <div class="live-info"><b>${esc(l.name)}</b><span class="live-n"><i></i>${plural(l.players.length, 'joueur')} en ce moment</span>
         <div class="stack">${l.players.slice(0, 4).map(p => avatar(p.name, p.avatarUrl, p.id)).join('')}</div></div></button>`).join('')
       : `<div class="hub-empty"><b>Personne sur les terrains pour l'instant</b><span>Sois le premier : fais un check-in sur un terrain.</span><button class="btn btn-ball btn-sm" data-act="hubGo" data-k="near">Trouver un terrain</button></div>`}</div>
@@ -84,7 +84,7 @@ function chRow(c, s) {
   const n = Math.min(c.goal, (s.n || {})[c.ev] || 0), done = (s.done || {})[c.id], full = n >= c.goal;
   return `<div class="ch-row ${done ? 'done' : ''}"><span class="ch-ico">${c.ico}</span><div class="ch-main"><b>${esc(c.label)}</b>
     <div class="slots-bar"><i style="width:${n / c.goal * 100}%"></i></div><small>${n}/${c.goal} · +${c.xp} XP</small></div>
-    ${done ? '<span class="tag tag-green"><i class="fa-solid fa-check"></i> Récupéré</span>' : full ? `<button class="btn btn-ball btn-xs" data-act="claimCh" data-id="${c.id}">Récupérer</button>` : ''}</div>`;
+    ${done ? '<span class="tag tag-green"><i class="fa-solid fa-check"></i> Récupéré</span>' : full ? `<button class="btn btn-ball btn-xs" data-act="claimCh" data-id="${esc(c.id)}">Récupérer</button>` : ''}</div>`;
 }
 A.claimCh = el => {
   const s = chState(); const c = CHALLENGES.find(x => x.id === el.dataset.id); if (!c || s.done[c.id]) return;
@@ -147,7 +147,7 @@ function openLive() {
   const live = liveCourts();
   sheet({
     title: 'En direct sur les terrains', full: true,
-    body: live.length ? `<div style="margin:0 -18px">${live.map(l => `<div class="row near-row" data-act="hubCourt" data-id="${esc(l.id)}"><img src="${esc(l.court ? courtImg(l.court) : COURT_IMG)}" alt="" onerror="this.src='${COURT_IMG}'">
+    body: live.length ? `<div style="margin:0 -18px">${live.map(l => `<div class="row near-row" data-act="hubCourt" data-id="${esc(l.id)}"><img src="${esc(l.court ? courtImg(l.court) : COURT_IMG)}" alt="" data-fb="court">
       <div class="row-main"><b>${esc(l.name)}</b><small><span class="live-dot sm"></span>${plural(l.players.length, 'joueur')} sur le terrain en ce moment</small></div>
       <div class="stack">${l.players.slice(0, 3).map(p => avatar(p.name, p.avatarUrl, p.id)).join('')}</div></div>`).join('')}</div>`
       : `<div class="empty"><div class="empty-ico">📡</div><b>Personne pour l'instant</b>Les joueurs apparaissent ici quand ils sont sur un terrain (localisation ou bouton « J'y suis »).</div>`
@@ -190,7 +190,7 @@ function openTraining() {
   const sh = sheet({
     title: 'Entraînement', full: true,
     body: `<p class="muted-sm" style="font-weight:500;margin-bottom:12px">Des séances guidées avec minuteur. Chaque séance terminée rapporte 15 XP.</p>
-      <div class="menu-list">${PROGRAMS.map(p => `<button class="menu-item" data-p="${p.id}"><span class="mi" style="font-size:22px">${p.ico}</span><div style="flex:1">${p.name}<small>${p.mins} min · ${p.level} · ${p.steps.length} exercices${done[p.id] ? ' · fait ' + done[p.id] + '×' : ''}</small></div><i class="fa-solid fa-play" style="color:var(--ball)"></i></button>`).join('')}</div>`
+      <div class="menu-list">${PROGRAMS.map(p => `<button class="menu-item" data-p="${esc(p.id)}"><span class="mi" style="font-size:22px">${p.ico}</span><div style="flex:1">${p.name}<small>${p.mins} min · ${p.level} · ${p.steps.length} exercices${done[p.id] ? ' · fait ' + done[p.id] + '×' : ''}</small></div><i class="fa-solid fa-play" style="color:var(--ball)"></i></button>`).join('')}</div>`
   });
   sh.body.addEventListener('click', e => { const b = e.target.closest('[data-p]'); if (b) { sh.close(); setTimeout(() => runProgram(PROGRAMS.find(p => p.id === b.dataset.p)), 120); } });
 }

@@ -261,8 +261,8 @@ function drawAI() {
     if (m.role === 'user' && typeof m.content === 'string') html += `<div class="ai-msg me"><div class="bub">${esc(m.content)}</div></div>`;
     if (m.role === 'assistant') (m.content || []).forEach(b => {
       if (b.type === 'text' && b.text.trim()) html += `<div class="ai-msg bot"><div class="bub">${mdLite(b.text)}</div></div>`;
-      if (b.type === 'tool_use') html += `<div class="ai-tool ${b._state || ''}" data-tool="${b.id}"><i class="fa-solid ${b._state === 'done' ? 'fa-check' : b._state === 'refused' ? 'fa-xmark' : b._state === 'wait' ? 'fa-hand' : 'fa-gear fa-spin'}"></i><span>${esc(AI_LABEL[b.name] ? AI_LABEL[b.name](b.input) : toolLabel(b.name))}</span>
-        ${b._state === 'wait' ? `<div class="ai-confirm"><button class="btn btn-ghost btn-xs" data-ai="no" data-id="${b.id}">Annuler</button><button class="btn ${AI_CONFIRM[b.name] && /delete|ban|reject/.test(b.name) ? 'btn-danger' : 'btn-ball'} btn-xs" data-ai="yes" data-id="${b.id}">Confirmer</button></div>` : ''}</div>`;
+      if (b.type === 'tool_use') html += `<div class="ai-tool ${b._state || ''}" data-tool="${esc(b.id)}"><i class="fa-solid ${b._state === 'done' ? 'fa-check' : b._state === 'refused' ? 'fa-xmark' : b._state === 'wait' ? 'fa-hand' : 'fa-gear fa-spin'}"></i><span>${esc(AI_LABEL[b.name] ? AI_LABEL[b.name](b.input) : toolLabel(b.name))}</span>
+        ${b._state === 'wait' ? `<div class="ai-confirm"><button class="btn btn-ghost btn-xs" data-ai="no" data-id="${esc(b.id)}">Annuler</button><button class="btn ${AI_CONFIRM[b.name] && /delete|ban|reject/.test(b.name) ? 'btn-danger' : 'btn-ball'} btn-xs" data-ai="yes" data-id="${esc(b.id)}">Confirmer</button></div>` : ''}</div>`;
     });
   });
   if (aiBusy) html += `<div class="typing on" style="margin:6px 0"><i></i><i></i><i></i></div>`;

@@ -62,7 +62,7 @@ function postHTML(id, p) {
     const voted = myVote !== undefined;
     body = `<div class="poll-q">${esc(p.question || '')}</div><div class="poll">${p.options.map((o, i) => {
       const n = Object.values(votes).filter(v => v === i).length; const pct = total ? Math.round(n / total * 100) : 0;
-      return `<button class="poll-opt ${myVote === i ? 'mine' : ''}" data-act="vote" data-id="${id}" data-i="${i}" ${voted ? 'disabled' : ''}>
+      return `<button class="poll-opt ${myVote === i ? 'mine' : ''}" data-act="vote" data-id="${esc(id)}" data-i="${i}" ${voted ? 'disabled' : ''}>
         <i class="fill" style="width:${voted ? pct : 0}%"></i><span>${esc(o)}</span><span>${voted ? pct + ' %' : ''}</span></button>`;
     }).join('')}</div><div class="poll-meta">${plural(total, 'vote')}${voted ? '' : ' · touche une option pour voter'}</div>`;
   }
@@ -74,14 +74,14 @@ function postHTML(id, p) {
       <span data-act="openProfile" data-id="${esc(p.authorId || '')}">${avatar(p.authorName, p.authorAvatar, p.authorId)}</span>
       <div class="post-who"><b data-act="openProfile" data-id="${esc(p.authorId || '')}">${esc(p.authorName || 'Joueur')}</b><small>${agoLabel(p.createdAt)}${t[1] && p.type !== 'poll' ? ' · ' + t[0] + ' ' + t[1] : ''}${p.courtName ? ' · 📍 ' + esc(p.courtName) : ''}</small></div>
       ${!mine && p.authorId && !S.isGuest && !following ? `<button class="follow-mini" data-act="follow" data-id="${esc(p.authorId)}" data-name="${esc(p.authorName || '')}">Suivre</button>` : ''}
-      <button class="icon-btn" data-act="postMenu" data-id="${id}" aria-label="Plus d'options"><i class="fa-solid fa-ellipsis"></i></button>
+      <button class="icon-btn" data-act="postMenu" data-id="${esc(id)}" aria-label="Plus d'options"><i class="fa-solid fa-ellipsis"></i></button>
     </div>
     ${mediaHtml}${body}${text}
     <div class="post-acts">
-      <button class="pa ${liked ? 'liked' : ''}" data-act="like" data-id="${id}" aria-label="J'aime"><i class="fa-${liked ? 'solid' : 'regular'} fa-heart"></i><span>${lc || ''}</span></button>
-      <button class="pa" data-act="comments" data-id="${id}" aria-label="Commentaires"><i class="fa-regular fa-comment"></i><span>${p.commentCount || ''}</span></button>
-      <button class="pa" data-act="sharePost" data-id="${id}" aria-label="Partager"><i class="fa-regular fa-paper-plane"></i></button>
-      <button class="pa pa-right ${saved ? 'saved' : ''}" data-act="savePost" data-id="${id}" aria-label="${saved ? 'Retirer des enregistrements' : 'Enregistrer'}"><i class="fa-${saved ? 'solid' : 'regular'} fa-bookmark"></i></button>
+      <button class="pa ${liked ? 'liked' : ''}" data-act="like" data-id="${esc(id)}" aria-label="J'aime"><i class="fa-${liked ? 'solid' : 'regular'} fa-heart"></i><span>${lc || ''}</span></button>
+      <button class="pa" data-act="comments" data-id="${esc(id)}" aria-label="Commentaires"><i class="fa-regular fa-comment"></i><span>${p.commentCount || ''}</span></button>
+      <button class="pa" data-act="sharePost" data-id="${esc(id)}" aria-label="Partager"><i class="fa-regular fa-paper-plane"></i></button>
+      <button class="pa pa-right ${saved ? 'saved' : ''}" data-act="savePost" data-id="${esc(id)}" aria-label="${saved ? 'Retirer des enregistrements' : 'Enregistrer'}"><i class="fa-${saved ? 'solid' : 'regular'} fa-bookmark"></i></button>
     </div>`;
 }
 A.savePost = async el => {
@@ -238,7 +238,7 @@ function openComments(id) {
       const canDel = c.authorId === S.uid || S.isAdmin || p.authorId === S.uid;
       return `<div class="comment"><span data-act="openProfile" data-id="${esc(c.authorId)}">${avatar(c.authorName, c.authorAvatar, c.authorId)}</span>
         <div style="flex:1"><div class="comment-bubble"><b>${esc(c.authorName || 'Joueur')}</b><p>${linkify(c.text)}</p></div>
-        <small>${relTime(c.at)}</small>${canDel ? `<button class="link-btn" style="font-size:12px;color:var(--faint);margin-left:10px" data-act="delComment" data-post="${id}" data-id="${d.id}">Supprimer</button>` : ''}</div></div>`;
+        <small>${relTime(c.at)}</small>${canDel ? `<button class="link-btn" style="font-size:12px;color:var(--faint);margin-left:10px" data-act="delComment" data-post="${esc(id)}" data-id="${esc(d.id)}">Supprimer</button>` : ''}</div></div>`;
     }).join('');
     sh.body.scrollTop = sh.body.scrollHeight;
   }, err => { list.innerHTML = `<div class="empty"><b>Commentaires indisponibles</b>${esc(err.message)}</div>`; });
@@ -375,10 +375,10 @@ function shortHTML(id, p) {
     <div class="short-seek" data-seek><i></i></div>
     <div class="short-info"><div class="who" data-act="openProfile" data-id="${esc(p.authorId)}">${avatar(p.authorName, p.authorAvatar, p.authorId)} ${esc(p.authorName || 'Joueur')}</div><div>${linkify(p.text || '')}</div>${ed && ed.music ? `<div class="short-music"><span class="eq"><i></i><i></i><i></i></span><span>${esc(ed.music.title || '')}${ed.music.artist ? ' · ' + esc(ed.music.artist) : ''}</span></div>` : ''}</div>
     <div class="short-side">
-      <button class="${liked ? 'liked' : ''}" data-act="like" data-id="${id}"><i class="fa-${liked ? 'solid' : 'regular'} fa-heart"></i><span>${Object.keys(likes).length || ''}</span></button>
-      <button data-act="comments" data-id="${id}"><i class="fa-regular fa-comment"></i><span>${p.commentCount || ''}</span></button>
-      <button data-act="sharePost" data-id="${id}"><i class="fa-regular fa-paper-plane"></i></button>
-      <button data-act="postMenu" data-id="${id}"><i class="fa-solid fa-ellipsis"></i></button>
+      <button class="${liked ? 'liked' : ''}" data-act="like" data-id="${esc(id)}"><i class="fa-${liked ? 'solid' : 'regular'} fa-heart"></i><span>${Object.keys(likes).length || ''}</span></button>
+      <button data-act="comments" data-id="${esc(id)}"><i class="fa-regular fa-comment"></i><span>${p.commentCount || ''}</span></button>
+      <button data-act="sharePost" data-id="${esc(id)}"><i class="fa-regular fa-paper-plane"></i></button>
+      <button data-act="postMenu" data-id="${esc(id)}"><i class="fa-solid fa-ellipsis"></i></button>
     </div>`;
 }
 function loadShorts() {
@@ -652,7 +652,7 @@ function newsNode() {
 function renderNews(items) {
   const el = $('#news'); if (!el) return;
   el.innerHTML = items.map(n => `<a class="news-tile" href="${esc(safeUrl(n.link))}" target="_blank" rel="noopener">
-    ${safeUrl(n.img) ? `<img src="${esc(safeUrl(n.img))}" alt="" loading="lazy" onerror="this.outerHTML='<span class=news-ph>🏀</span>'">` : '<span class="news-ph">🏀</span>'}
+    ${safeUrl(n.img) ? `<img src="${esc(safeUrl(n.img))}" alt="" loading="lazy" data-fb="news">` : '<span class="news-ph">🏀</span>'}
     <div><b>${esc(n.title)}</b><small>${esc(n.source)} · ${agoLabel(new Date((n.date || '').replace(' ', 'T')))}</small></div></a>`).join('');
 }
 A.refreshNews = () => { newsLoaded = false; loadNews(true); };

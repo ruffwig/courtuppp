@@ -1,3 +1,7 @@
+# CourtUp v13.1
+
+**Sécurité v13.1** — test d'intrusion complet, détail dans SECURITE.md : faille d'injection de code par les identifiants corrigée, règles Firebase durcies (matchs, cote, notifications, bot, appels, photos, XP, compteurs), politique CSP, mots de passe solides, et tests d'attaque automatiques qui bloquent tout déploiement de règles vulnérables.
+
 # CourtUp v13
 
 **Nouveautés v13 — connexion et passage sur les stores**

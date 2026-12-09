@@ -75,7 +75,7 @@ function renderNotifs() {
     const fromUser = n.fromId && n.fromId !== 'system' && !['broadcast', 'warning'].includes(n.type);
     const follow = n.type === 'follow' && !S.following.has(n.fromId)
       ? `<button class="btn btn-ball btn-xs" data-act="follow" data-id="${esc(n.fromId)}" data-name="${esc(n.fromName || '')}">Suivre aussi</button>` : '';
-    return `${sep}<div class="row ${n.read ? '' : 'is-unread'}" data-act="openNotif" data-id="${n.id}" style="${n.read ? '' : 'background:color-mix(in srgb,var(--ball) 7%,transparent)'}">
+    return `${sep}<div class="row ${n.read ? '' : 'is-unread'}" data-act="openNotif" data-id="${esc(n.id)}" style="${n.read ? '' : 'background:color-mix(in srgb,var(--ball) 7%,transparent)'}">
       <span class="av-wrap">${fromUser ? avatar(n.fromName, n.fromAvatar, n.fromId) : `<span class="av" style="background:${col}">🏀</span>`}<span style="position:absolute;right:-3px;bottom:-3px;width:22px;height:22px;border-radius:50%;display:grid;place-items:center;background:${col};color:#fff;font-size:10px;border:2px solid var(--bg)"><i class="fa-solid ${ico}"></i></span></span>
       <div class="row-main"><small style="white-space:normal;color:var(--text);font-size:14.5px;line-height:1.35">${notifText(n)}</small><small>${relTime(n.createdAt)}</small></div>${follow}</div>`;
   }).join('');
@@ -109,7 +109,7 @@ async function openFriendPost(n) {
   if (n.kind === 'match') return n.matchId && matches.find(x => x.id === n.matchId) ? A.openMatch({ dataset: { id: n.matchId } }) : go('matches');
   if (n.kind === 'short') {
     go('shorts');
-    return setTimeout(() => { const s = $(`#shorts .short[data-id="${n.postId}"]`); if (s) s.scrollIntoView(); }, 700);
+    return setTimeout(() => { const s = $(`#shorts .short[data-id="${esc(n.postId)}"]`); if (s) s.scrollIntoView(); }, 700);
   }
   if (n.postId) {
     const d = await db.collection('feed').doc(n.postId).get().catch(() => null);

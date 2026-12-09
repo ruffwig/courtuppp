@@ -242,8 +242,8 @@ function renderCourtCard() {
   if (!t && list.length) { const r = map ? map.getCenter() : (S.coords || { lat: CU_CONFIG.defaultCenter[0], lng: CU_CONFIG.defaultCenter[1] }); let best = Infinity; list.forEach(c => { const d = distM(r.lat, r.lng, c.lat, c.lng); if (d < best) { best = d; t = c; } }); }
   if (!t) { el.innerHTML = `<div class="empty" style="padding:26px"><b>Aucun terrain ici</b>Ajoute le premier avec le bouton sur la carte.</div>`; return; }
   const r = courtRating(t);
-  el.innerHTML = `<div class="court-card" data-act="openCourtCard" data-id="${t.id}">
-    <img src="${esc(courtImg(t))}" alt="" onerror="this.src='${COURT_IMG}'">
+  el.innerHTML = `<div class="court-card" data-act="openCourtCard" data-id="${esc(t.id)}">
+    <img src="${esc(courtImg(t))}" alt="" data-fb="court">
     <div class="cc-main"><b>${esc(t.name || 'Terrain')}</b><small>${esc(courtSub(t))}</small>
       <div class="rate"><i class="fa-solid fa-star"></i>${r.n ? r.avg.toFixed(1).replace('.', ',') : '—'} <span>(${r.n ? plural(r.n, 'avis', 'avis') : 'pas encore noté'})</span>${playersAt(t).length ? `<span class="live-n sm"><i></i>${playersAt(t).length} en ce moment</span>` : ''}</div></div>
     <span class="cc-go"><i class="fa-solid fa-chevron-right"></i></span></div>`;
@@ -261,7 +261,7 @@ function renderTerrainsPage() {
   $('#near-count').textContent = list.length ? (list.length > 99 ? '99+ terrains' : plural(list.length, 'terrain')) : '';
   $('#near-list').innerHTML = list.slice(0, 12).map(t => {
     const r = courtRating(t), here = playersAt(t).length, d = courtDist(t);
-    return `<div class="row near-row" data-act="openCourtCard" data-id="${t.id}"><img src="${esc(courtImg(t))}" alt="" loading="lazy" onerror="this.src='${COURT_IMG}'">
+    return `<div class="row near-row" data-act="openCourtCard" data-id="${esc(t.id)}"><img src="${esc(courtImg(t))}" alt="" loading="lazy" data-fb="court">
       <div class="row-main"><b>${esc(t.name || 'Terrain')}</b><small>${esc(t.type || 'Extérieur')}${r.n ? ' · ★ ' + r.avg.toFixed(1).replace('.', ',') : ''}${here ? ' · ' + plural(here, 'joueur') + ' sur place' : ''}</small></div>
       <div class="row-side">${d != null ? fmtDist(d) : ''}</div></div>`;
   }).join('') || `<div class="empty" style="padding:24px">${q ? 'Aucun terrain pour « ' + esc(q) + ' »' : 'Aucun terrain pour ce filtre'}</div>`;
@@ -327,7 +327,7 @@ function renderMiniMap() {
   $('#hc-live').innerHTML = live ? `<span class="live-dot"></span>${plural(live, 'joueur')} sur les terrains` : '';
   list.innerHTML = near.length ? near.map(([d, t]) => {
     const n = playersAt(t).length, r = courtRating(t);
-    return `<button class="hc-card" data-act="hcCourt" data-id="${esc(t.id)}"><img src="${esc(courtImg(t))}" alt="" loading="lazy" onerror="this.src='${COURT_IMG}'"><div><b>${esc(t.name || 'Terrain')}</b><small>${fmtDist(d)}${n ? ` · <span class="hc-n">${n} sur place</span>` : r.n ? ` · ★ ${r.avg.toFixed(1).replace('.', ',')}` : ''}</small></div></button>`;
+    return `<button class="hc-card" data-act="hcCourt" data-id="${esc(t.id)}"><img src="${esc(courtImg(t))}" alt="" loading="lazy" data-fb="court"><div><b>${esc(t.name || 'Terrain')}</b><small>${fmtDist(d)}${n ? ` · <span class="hc-n">${n} sur place</span>` : r.n ? ` · ★ ${r.avg.toFixed(1).replace('.', ',')}` : ''}</small></div></button>`;
   }).join('') : courtsLoading ? `<div class="hc-skel"><i></i><i></i><i></i></div>` : `<div class="hc-empty">${S.coords ? 'Aucun terrain connu à moins de 15 km.' : 'Active ta position pour voir les terrains autour de toi.'} <button class="link-btn" data-act="openFullMap" data-focus="add">Ajouter un terrain</button></div>`;
 }
 const renderMiniMapSoon = debounce(() => { if (S.view === 'home') renderMiniMap(); }, 250);
@@ -434,7 +434,7 @@ function openCourt(id) {
   if (courtSheet) courtSheet.close();
   courtSheet = sheet({
     cls: 'court-pop', body: '<div id="court-detail"></div>',
-    foot: `<div class="pop-foot" style="display:flex;gap:10px;flex:1"><button class="btn btn-line" data-act="courtGo" data-id="${t.id}"><i class="fa-solid fa-location-arrow"></i> Itinéraire</button><button class="btn btn-ball" data-act="courtChat" data-id="${t.id}"><i class="fa-regular fa-comment"></i> Chat</button></div>`,
+    foot: `<div class="pop-foot" style="display:flex;gap:10px;flex:1"><button class="btn btn-line" data-act="courtGo" data-id="${esc(t.id)}"><i class="fa-solid fa-location-arrow"></i> Itinéraire</button><button class="btn btn-ball" data-act="courtChat" data-id="${esc(t.id)}"><i class="fa-regular fa-comment"></i> Chat</button></div>`,
     onClose: () => { courtSheet = null; }
   });
   courtSheet.courtId = id;
@@ -484,14 +484,14 @@ function fillCourtSheet(t) {
   box.innerHTML = `
     <div class="pop-head"><span></span>${LOGO}<button class="pop-close" data-close aria-label="Fermer"><i class="fa-solid fa-xmark"></i></button></div>
     <div class="pop-gallery">
-      <div class="pop-track" id="pop-track">${imgs.map(u => `<img src="${esc(u)}" alt="" data-act="zoom" data-url="${esc(u)}" onerror="this.src='${COURT_IMG}'">`).join('')}</div>
+      <div class="pop-track" id="pop-track">${imgs.map(u => `<img src="${esc(u)}" alt="" data-act="zoom" data-url="${esc(u)}" data-fb="court">`).join('')}</div>
       <span class="pop-badge"><i class="fa-solid fa-location-dot"></i>${esc(t.type === 'Intérieur' ? 'Gymnase' : t.type === 'Demi-terrain' ? 'Demi-terrain' : t.type === 'Couvert' ? 'Couvert' : 'Playground')}</span>
-      ${S.isGuest ? '' : `<button class="pop-addphoto" data-act="courtAddPhoto" data-id="${t.id}" aria-label="Ajouter une photo"><i class="fa-solid fa-camera"></i></button>`}
+      ${S.isGuest ? '' : `<button class="pop-addphoto" data-act="courtAddPhoto" data-id="${esc(t.id)}" aria-label="Ajouter une photo"><i class="fa-solid fa-camera"></i></button>`}
       ${imgs.length > 1 ? `<span class="pop-count" id="pop-count">1 / ${imgs.length}</span>` : ''}
     </div>
     <div class="pop-title"><div><h2>${esc(t.name || 'Terrain')}</h2><div class="pop-addr"><i class="fa-solid fa-location-dot"></i><span id="pop-addr-txt">${esc(t.address || lsGet('cu_addr_' + t.id, '') || (courtDist(t) != null ? 'À ' + fmtDist(courtDist(t)) + ' de toi' : 'Adresse…'))}</span></div></div>
-      <button class="pop-iconbtn ${saved ? 'on' : ''}" data-act="courtSave" data-id="${t.id}" aria-label="Enregistrer"><i class="fa-${saved ? 'solid' : 'regular'} fa-bookmark"></i></button>
-      <button class="pop-iconbtn" data-act="courtShare" data-id="${t.id}" aria-label="Partager"><i class="fa-solid fa-share-nodes"></i></button></div>
+      <button class="pop-iconbtn ${saved ? 'on' : ''}" data-act="courtSave" data-id="${esc(t.id)}" aria-label="Enregistrer"><i class="fa-${saved ? 'solid' : 'regular'} fa-bookmark"></i></button>
+      <button class="pop-iconbtn" data-act="courtShare" data-id="${esc(t.id)}" aria-label="Partager"><i class="fa-solid fa-share-nodes"></i></button></div>
     <div class="pop-rating"><b>${r.n ? r.avg.toFixed(1).replace('.', ',') : '—'}</b><span class="stars-ro">${starsRO(r.avg)}</span><span>(${r.n ? plural(r.n, 'avis', 'avis') : 'aucun avis'})</span></div>
     <div class="pop-tiles">
       <div class="pop-tile"><span class="pt-dot" style="background:${oc}"></span><div><b>${ol}</b><small>${esc(os)}</small></div></div>
@@ -501,18 +501,18 @@ function fillCourtSheet(t) {
     <div class="live-banner ${here.length ? 'on' : ''}">
       <span class="live-dot ${here.length ? '' : 'off'}"></span>
       <div style="flex:1"><b>${here.length ? plural(here.length, 'joueur') + ' sur le terrain en ce moment' : 'Aucun joueur CourtUp sur le terrain'}</b><small>${here.length ? 'Utilisateurs CourtUp présents (localisation ou check-in)' : 'Fais un check-in pour prévenir les autres'}</small></div>
-      ${(S.checkins || []).some(c => c.courtId === t.id && c.userId === S.uid) ? `<button class="btn btn-ghost btn-xs" data-act="courtLeave" data-id="${t.id}">Je pars</button>` : (S.isGuest ? '' : `<button class="btn btn-ball btn-xs" data-act="courtCheckin" data-id="${t.id}">J'y suis</button>`)}
+      ${(S.checkins || []).some(c => c.courtId === t.id && c.userId === S.uid) ? `<button class="btn btn-ghost btn-xs" data-act="courtLeave" data-id="${esc(t.id)}">Je pars</button>` : (S.isGuest ? '' : `<button class="btn btn-ball btn-xs" data-act="courtCheckin" data-id="${esc(t.id)}">J'y suis</button>`)}
     </div>
     ${here.length ? `<div class="who-here">${here.map(p => `<button data-act="openProfile" data-id="${esc(p.id)}" style="text-align:center;font-size:12px;width:62px">${avatar(p.name, p.avatarUrl, p.id, 'av-50')}${esc(p.id === S.uid ? 'Toi' : (p.name || '').split(' ')[0])}</button>`).join('')}</div>` : ''}
     <div class="pop-issues" id="pop-issues"></div>
     <div class="pop-about"><h3>À propos</h3><p>${esc(courtAbout(t))}</p></div>
     <h3 style="margin:18px 0 8px">${my ? 'Ta note' : 'Note ce terrain'}</h3>
-    <div class="stars">${[1, 2, 3, 4, 5].map(n => `<button class="${n <= my ? 'on' : ''}" data-act="rateCourt" data-id="${t.id}" data-n="${n}" aria-label="${n} étoile${n > 1 ? 's' : ''}"><i class="fa-solid fa-star"></i></button>`).join('')}</div>
+    <div class="stars">${[1, 2, 3, 4, 5].map(n => `<button class="${n <= my ? 'on' : ''}" data-act="rateCourt" data-id="${esc(t.id)}" data-n="${n}" aria-label="${n} étoile${n > 1 ? 's' : ''}"><i class="fa-solid fa-star"></i></button>`).join('')}</div>
     <div class="pop-more">
-      <button class="btn btn-ghost btn-sm" data-act="courtMatch" data-id="${t.id}"><i class="fa-solid fa-basketball"></i> Match ici</button>
-      <button class="btn btn-ghost btn-sm" data-act="courtPost" data-id="${t.id}"><i class="fa-solid fa-pen"></i> Publier</button>
-      <button class="btn btn-ghost btn-sm" data-act="courtReport" data-id="${t.id}"><i class="fa-solid fa-flag"></i> Signaler</button>
-      ${S.isAdmin ? `<button class="btn btn-ghost btn-sm" data-act="adminEditCourt" data-id="${t.id}" data-col="terrains"><i class="fa-solid fa-pen-to-square"></i> Modifier</button><button class="btn btn-danger btn-sm" data-act="adminDeleteCourt" data-id="${t.id}"><i class="fa-solid fa-trash"></i></button>` : ''}
+      <button class="btn btn-ghost btn-sm" data-act="courtMatch" data-id="${esc(t.id)}"><i class="fa-solid fa-basketball"></i> Match ici</button>
+      <button class="btn btn-ghost btn-sm" data-act="courtPost" data-id="${esc(t.id)}"><i class="fa-solid fa-pen"></i> Publier</button>
+      <button class="btn btn-ghost btn-sm" data-act="courtReport" data-id="${esc(t.id)}"><i class="fa-solid fa-flag"></i> Signaler</button>
+      ${S.isAdmin ? `<button class="btn btn-ghost btn-sm" data-act="adminEditCourt" data-id="${esc(t.id)}" data-col="terrains"><i class="fa-solid fa-pen-to-square"></i> Modifier</button><button class="btn btn-danger btn-sm" data-act="adminDeleteCourt" data-id="${esc(t.id)}"><i class="fa-solid fa-trash"></i></button>` : ''}
     </div>
     <h3 style="margin:18px 0 0">Équipement</h3>
     <div class="specs"><div class="spec"><small>Panneau</small><b>${esc(t.panneau || '—')}</b></div><div class="spec"><small>Arceau</small><b>${esc(t.arceau || '—')}</b></div><div class="spec"><small>État</small><b>${esc(t.etat || '—')}</b></div><div class="spec"><small>Parking</small><b>${esc(t.parking || '—')}</b></div></div>
@@ -542,7 +542,7 @@ async function loadIssues(t, fresh) {
   box.innerHTML = list.length ? `<h3>État du terrain</h3>${list.map(i => {
     const [ico, lab] = ISSUES[i.type] || ISSUES.other, n = (i.confirms || []).length, mine = (i.confirms || []).includes(S.uid) || i.by === S.uid;
     return `<div class="issue"><span class="issue-ico">${ico}</span><div><b>${esc(lab)}</b><small>${i.note ? esc(i.note) + ' · ' : ''}signalé ${relTime(i.at)} par ${esc(i.byName || 'un joueur')}${n ? ` · confirmé par ${plural(n, 'joueur')}` : ''}</small>
-      <div class="issue-act">${mine ? '' : `<button class="btn btn-ghost btn-xs" data-act="issueConfirm" data-id="${i.id}" data-court="${esc(t.id)}">Toujours vrai</button>`}<button class="btn btn-ghost btn-xs" data-act="issueFixed" data-id="${i.id}" data-court="${esc(t.id)}"><i class="fa-solid fa-check"></i> Réparé</button></div></div></div>`;
+      <div class="issue-act">${mine ? '' : `<button class="btn btn-ghost btn-xs" data-act="issueConfirm" data-id="${esc(i.id)}" data-court="${esc(t.id)}">Toujours vrai</button>`}<button class="btn btn-ghost btn-xs" data-act="issueFixed" data-id="${esc(i.id)}" data-court="${esc(t.id)}"><i class="fa-solid fa-check"></i> Réparé</button></div></div></div>`;
   }).join('')}` : '';
   const add = `<button class="link-btn issue-add" data-act="issueAdd" data-id="${esc(t.id)}"><i class="fa-solid fa-screwdriver-wrench"></i> ${list.length ? 'Signaler un autre problème' : 'Signaler un problème sur le terrain'}</button>`;
   if (!S.isGuest) box.insertAdjacentHTML('beforeend', add);
@@ -653,7 +653,7 @@ A.nearbyCourts = () => {
     title: S.coords ? 'Terrains près de toi' : 'Terrains', full: true,
     body: list.length ? `<div style="margin:0 -18px">${list.map(({ t, d }) => {
       const r = courtRating(t), here = playersAt(t).length; const img = safeUrl(t.imageUrl);
-      return `<div class="row" data-court="${t.id}"><span class="av" style="border-radius:14px;background:var(--surface-2);font-size:22px">${img ? `<img src="${esc(img)}" alt="" onerror="this.remove()">` : '🏀'}</span>
+      return `<div class="row" data-court="${esc(t.id)}"><span class="av" style="border-radius:14px;background:var(--surface-2);font-size:22px">${img ? `<img src="${esc(img)}" alt="" data-fb="rm">` : '🏀'}</span>
         <div class="row-main"><b>${esc(t.name || 'Terrain')}</b><small>${esc(t.type || 'Extérieur')}${r.n ? ', ★ ' + r.avg.toFixed(1) : ''}${here ? ', ' + plural(here, 'joueur') + ' sur place' : ''}</small></div>
         <div class="row-side">${d != null ? fmtDist(d) : ''}</div></div>`;
     }).join('')}</div>` : `<div class="empty"><div class="empty-ico">🗺️</div><b>Aucun terrain</b>Ajoute le premier depuis la carte.</div>`
@@ -686,7 +686,7 @@ function onMapClick(e) {
   openCourtWizard(e.latlng);
 }
 function choiceGrid(key, cur, cols = 3) {
-  return `<div class="choice-grid ${cols === 2 ? 'c2' : ''}" data-key="${key}">${COURT_OPTS[key].map(v => `<button class="choice ${v === cur ? 'on' : ''}" data-v="${esc(v)}">${OPT_ICO[v] ? `<span>${OPT_ICO[v]}</span>` : ''}${esc(v)}</button>`).join('')}</div>`;
+  return `<div class="choice-grid ${cols === 2 ? 'c2' : ''}" data-key="${esc(key)}">${COURT_OPTS[key].map(v => `<button class="choice ${v === cur ? 'on' : ''}" data-v="${esc(v)}">${OPT_ICO[v] ? `<span>${OPT_ICO[v]}</span>` : ''}${esc(v)}</button>`).join('')}</div>`;
 }
 function openCourtWizard(latlng) {
   const val = { type: 'Extérieur', panneau: 'Standard rectangulaire', arceau: 'Arceau standard', sol: 'Bitume', etat: 'Bon état', parking: 'Pas de parking' };

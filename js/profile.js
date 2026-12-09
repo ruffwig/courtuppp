@@ -125,14 +125,14 @@ async function loadPostGrid(el, uid, kind) {
       const m = mediaOf(p)[0]; const likes = Object.keys(p.likes || {}).length;
       const inner = m ? (m.type === 'video' ? `<video src="${esc(safeUrl(m.url))}#t=0.5" muted playsinline preload="metadata"></video><i class="cell-ico fa-solid fa-play"></i>` : `<img src="${esc(safeUrl(m.url))}" alt="" loading="lazy">`)
         : `<div class="cell-text">${p.type === 'poll' ? '📊 ' + esc(p.question || '') : esc(p.text || '')}</div>`;
-      return `<div class="cell" data-act="openPostSheet" data-id="${p.id}">${inner}${likes ? `<span class="cell-likes"><i class="fa-solid fa-heart"></i> ${likes}</span>` : ''}</div>`;
+      return `<div class="cell" data-act="openPostSheet" data-id="${esc(p.id)}">${inner}${likes ? `<span class="cell-likes"><i class="fa-solid fa-heart"></i> ${likes}</span>` : ''}</div>`;
     }).join('');
     return total;
   } catch (e) { el.innerHTML = `<div class="empty" style="grid-column:1/-1">Publications indisponibles</div>`; return 0; }
 }
 A.openPostSheet = el => {
   const id = el.dataset.id; const p = postCache[id]; if (!p) return;
-  const sh = sheet({ full: true, title: 'Publication', body: `<article class="post" style="margin:0" data-id="${id}">${postHTML(id, p)}</article>` });
+  const sh = sheet({ full: true, title: 'Publication', body: `<article class="post" style="margin:0" data-id="${esc(id)}">${postHTML(id, p)}</article>` });
   // garder la carte à jour après un like
   const unsub = db.collection('feed').doc(id).onSnapshot(d => { if (!d.exists) { sh.close(); return; } postCache[id] = d.data({ serverTimestamps: 'estimate' }); const n = $('.post', sh.el); if (n) { n.style.animation = 'none'; n.innerHTML = postHTML(id, postCache[id]); } }, () => {});
   const obs = new MutationObserver(() => { if (!document.body.contains(sh.el)) { unsub(); obs.disconnect(); } });
@@ -191,8 +191,8 @@ function statsHTML() {
       ${S.isGuest ? '' : `<div style="display:flex;gap:8px;margin-top:12px"><button class="btn btn-ball btn-sm" style="flex:1" data-act="openStats"><i class="fa-solid fa-plus"></i> Saisir une game</button><button class="btn btn-ghost btn-sm" style="flex:1" data-act="openLeaderboard"><i class="fa-solid fa-trophy"></i> Classement</button></div>`}
     </div>
     <div class="block-head"><h2>Badges</h2><span class="muted-sm">${have.size}/${BADGES.length}</span></div>
-    <div class="badges" style="padding:0 16px;margin-top:0">${BADGES.map(b => `<div class="bdg ${have.has(b.id) ? 'on' : 'off'}" title="${esc(b.desc)}" data-act="badgeInfo" data-id="${b.id}"><span>${b.ico}</span>${esc(b.name)}</div>`).join('')}</div>
-    ${(S.me.savedCourts || []).length ? `<div class="block-head"><h2>Terrains favoris</h2></div>${(S.me.savedCourts || []).map(id => courtMap.get(id)).filter(Boolean).map(t => `<div class="row near-row" data-act="openCourtFromProfile" data-id="${t.id}"><img src="${esc(courtImg(t))}" alt=""><div class="row-main"><b>${esc(t.name)}</b><small>${esc(courtSub(t))}</small></div></div>`).join('')}` : ''}
+    <div class="badges" style="padding:0 16px;margin-top:0">${BADGES.map(b => `<div class="bdg ${have.has(b.id) ? 'on' : 'off'}" title="${esc(b.desc)}" data-act="badgeInfo" data-id="${esc(b.id)}"><span>${b.ico}</span>${esc(b.name)}</div>`).join('')}</div>
+    ${(S.me.savedCourts || []).length ? `<div class="block-head"><h2>Terrains favoris</h2></div>${(S.me.savedCourts || []).map(id => courtMap.get(id)).filter(Boolean).map(t => `<div class="row near-row" data-act="openCourtFromProfile" data-id="${esc(t.id)}"><img src="${esc(courtImg(t))}" alt=""><div class="row-main"><b>${esc(t.name)}</b><small>${esc(courtSub(t))}</small></div></div>`).join('')}` : ''}
     <div style="height:20px"></div>`;
 }
 function drawMyTab() {
@@ -365,7 +365,7 @@ function renderSettings() {
       <button class="set-row" data-act="logout"><span class="si" style="background:var(--faint)"><i class="fa-solid fa-arrow-right-from-bracket"></i></span><span>${S.isGuest ? 'Quitter le mode visiteur' : 'Se déconnecter'}</span></button>
       ${S.isGuest ? '' : `<button class="set-row" data-act="deleteAccount" style="color:var(--red)"><span class="si" style="background:var(--red)"><i class="fa-solid fa-trash"></i></span><span>Supprimer mon compte</span></button>`}
     </div>
-    <p style="text-align:center;color:var(--faint);font-size:12.5px;padding:6px 0 20px">CourtUp v13</p>`;
+    <p style="text-align:center;color:var(--faint);font-size:12.5px;padding:6px 0 20px">CourtUp v13.1</p>`;
   requestAnimationFrame(() => placeInk($('#theme-seg')));
   root.querySelectorAll('[data-pref]').forEach(i => i.addEventListener('change', () => {
     const p = lsGet('cu_prefs', {}); p[i.dataset.pref] = i.checked; lsSet('cu_prefs', p);

@@ -1,23 +1,18 @@
 rules_version = '2';
 // ════════════════════════════════════════════════════════════════
-//  CourtUp — règles de sécurité Firestore
-//  À publier dans la console Firebase : Firestore Database > Règles
-//  (ou `firebase deploy --only firestore:rules`).
+//  CourtUp — règles de sécurité Firestore (déployées automatiquement par GitHub Actions)
+//  Testées contre des scénarios d'attaque : tests/rules.test.mjs (workflow « Sécurité »).
 //  Les emails admin doivent correspondre à js/config.js.
 // ════════════════════════════════════════════════════════════════
 service cloud.firestore {
   match /databases/{database}/documents {
 
+    // ── Identité ──
     function signedIn() { return request.auth != null; }
     function isMember() { return signedIn() && request.auth.token.firebase.sign_in_provider != 'anonymous'; }
     // email validé (lien reçu à l'inscription) ou compte Google / Apple
     function verified() { return isMember() && (request.auth.token.email_verified == true || request.auth.token.firebase.sign_in_provider in ['google.com', 'apple.com']); }
     function me() { return request.auth.uid; }
-    // vrai si `uid` m'a bloqué (ses messages, appels et notifications me sont alors refusés)
-    function blockedBy(uid) {
-      return uid is string && uid != '' && exists(/databases/$(database)/documents/players/$(uid))
-        && me() in get(/databases/$(database)/documents/players/$(uid)).data.get('blocked', []);
-    }
     function isAdmin() {
       return signedIn() && (
         exists(/databases/$(database)/documents/admins/$(request.auth.uid)) ||
@@ -29,31 +24,65 @@ service cloud.firestore {
       return !exists(p) || get(p).data.get('banned', false) != true;
     }
     function active() { return verified() && notBanned(); }
+    // vrai si `uid` m'a bloqué (ses messages, appels et notifications me sont alors refusés)
+    function blockedBy(uid) {
+      return uid is string && uid != '' && exists(/databases/$(database)/documents/players/$(uid))
+        && me() in get(/databases/$(database)/documents/players/$(uid)).data.get('blocked', []);
+    }
+
+    // ── Outils ──
     function changed() { return request.resource.data.diff(resource.data).affectedKeys(); }
     function onlyChanged(keys) { return changed().hasOnly(keys); }
+    // identifiant de document sans caractères spéciaux (bloque l'injection de code par l'id)
+    function safeId(id) { return id.matches('^[A-Za-z0-9_-]{1,128}$'); }
+    // texte court (string, longueur max)
+    function str(v, max) { return v is string && v.size() <= max; }
     // la map `field` ne change que pour la clé de l'utilisateur courant
     function ownKeyOnly(field) {
       return request.resource.data.get(field, {}).diff(resource.data.get(field, {})).affectedKeys().hasOnly([me()]);
+    }
+    // seuls les éléments `allowed` entrent ou sortent de la liste `field`
+    function listDiffOnly(field, allowed) {
+      let a = request.resource.data.get(field, []).toSet();
+      let b = resource.data.get(field, []).toSet();
+      return a.difference(b).union(b.difference(a)).hasOnly(allowed);
+    }
+    // personne ne se fait passer pour l'équipe CourtUp
+    function notImpersonating(name) { return isAdmin() || !(name is string) || !name.lower().matches('.*(court ?up|admin|mod[ée]rat).*'); }
+    // URL d'image acceptée (stockage Firebase, hébergeur vidéo, image compressée)
+    function mediaUrl(u) {
+      return u is string && u.size() < 900000 && (
+        u.matches('^https://firebasestorage[.]googleapis[.]com/.*') || u.matches('^https://res[.]cloudinary[.]com/.*') || u.matches('^data:image/(jpeg|png|webp);base64,.*'));
     }
 
     // ── Joueurs ──
     match /players/{uid} {
       allow read: if signedIn();
       // l'email n'a rien à faire dans un profil lisible par tous : il est dans private/{uid}
-      allow create: if isMember() && uid == me() && request.resource.data.get('banned', false) == false && !('email' in request.resource.data);
+      allow create: if isMember() && uid == me() && safeId(uid)
+        && request.resource.data.get('banned', false) == false && !('email' in request.resource.data)
+        && request.resource.data.get('xp', 0) == 0 && request.resource.data.get('followers', []).size() == 0
+        && !request.resource.data.keys().hasAny(['bannedAt', 'bannedBy', 'warnings', 'lastWarning', 'lastWarningAt'])
+        && str(request.resource.data.get('name', ''), 40) && notImpersonating(request.resource.data.get('name', ''));
       allow update: if isAdmin()
-        || (isMember() && uid == me() && !changed().hasAny(['banned', 'bannedAt', 'bannedBy', 'warnings', 'lastWarning', 'lastWarningAt'])
-            && (!changed().hasAny(['email']) || !('email' in request.resource.data)))
+        || (isMember() && uid == me()
+            && !changed().hasAny(['banned', 'bannedAt', 'bannedBy', 'warnings', 'lastWarning', 'lastWarningAt'])
+            && (!changed().hasAny(['email']) || !('email' in request.resource.data))
+            // abonnés : je peux en retirer, jamais m'en ajouter
+            && (!changed().hasAny(['followers']) || request.resource.data.followers.toSet().difference(resource.data.get('followers', []).toSet()).size() == 0)
+            // XP : seulement à la hausse, par petites marches
+            && (!changed().hasAny(['xp']) || (request.resource.data.xp is int && request.resource.data.xp >= resource.data.get('xp', 0) && request.resource.data.xp <= resource.data.get('xp', 0) + 300))
+            && (!changed().hasAny(['name']) || (str(request.resource.data.name, 40) && notImpersonating(request.resource.data.name))))
         // suivre / ne plus suivre : on ne touche qu'à sa propre présence dans `followers`
-        || (active() && onlyChanged(['followers']) &&
-            request.resource.data.followers.toSet().difference(resource.data.get('followers', []).toSet())
-              .union(resource.data.get('followers', []).toSet().difference(request.resource.data.followers.toSet()))
-              .hasOnly([me()]));
+        || (active() && onlyChanged(['followers']) && listDiffOnly('followers', [me()]));
       allow delete: if isAdmin() || (signedIn() && uid == me());
     }
     match /userStats/{uid} {
       allow read: if signedIn();
-      allow write: if isAdmin() || (isMember() && uid == me());
+      allow create: if isAdmin() || (isMember() && uid == me() && request.resource.data.get('xp', 0) == 0);
+      allow update: if isAdmin() || (isMember() && uid == me()
+        && (!changed().hasAny(['xp']) || (request.resource.data.xp is int && request.resource.data.xp >= resource.data.get('xp', 0) && request.resource.data.xp <= resource.data.get('xp', 0) + 300)));
+      allow delete: if isAdmin() || (signedIn() && uid == me());
     }
     // Données privées (email) : le joueur lui-même et les admins
     match /private/{uid} {
@@ -70,85 +99,149 @@ service cloud.firestore {
     match /terrains/{id} {
       allow read: if signedIn();
       allow create, delete: if isAdmin();
-      allow update: if isAdmin() || (active() && onlyChanged(['ratings']) && ownKeyOnly('ratings'))
-        || (active() && onlyChanged(['photos']) && request.resource.data.photos.size() <= 12)
-        || (active() && onlyChanged(['imageUrl']) && resource.data.get('imageUrl', '') == '');
+      allow update: if isAdmin()
+        // ma note : un entier de 1 à 5, sur ma clé seulement (ou la retirer)
+        || (active() && onlyChanged(['ratings']) && ownKeyOnly('ratings')
+            && (!(me() in request.resource.data.ratings) || (request.resource.data.ratings[me()] is int && request.resource.data.ratings[me()] >= 1 && request.resource.data.ratings[me()] <= 5)))
+        // photos : on en ajoute une, on n'en retire aucune
+        || (active() && onlyChanged(['photos']) && request.resource.data.photos.size() <= 12
+            && request.resource.data.photos.size() == resource.data.get('photos', []).size() + 1
+            && request.resource.data.photos.hasAll(resource.data.get('photos', []))
+            && mediaUrl(request.resource.data.photos[request.resource.data.photos.size() - 1]))
+        || (active() && onlyChanged(['imageUrl']) && resource.data.get('imageUrl', '') == '' && mediaUrl(request.resource.data.imageUrl));
     }
     match /terrains_pending/{id} {
       allow read: if isAdmin() || (signedIn() && resource.data.addedBy == me());
-      allow create: if active() && request.resource.data.addedBy == me() && request.resource.data.status == 'pending';
+      allow create: if active() && safeId(id) && request.resource.data.addedBy == me() && request.resource.data.status == 'pending'
+        && request.resource.data.lat is number && request.resource.data.lng is number
+        && str(request.resource.data.get('name', ''), 80);
       allow update, delete: if isAdmin();
     }
     // État des terrains signalé par les joueurs
     match /courtIssues/{id} {
       allow read: if signedIn();
-      allow create: if active() && request.resource.data.by == me() && request.resource.data.resolved == false
-        && request.resource.data.type in ['hoop', 'net', 'light', 'floor', 'closed', 'dirty', 'other'];
+      allow create: if active() && safeId(id) && request.resource.data.by == me() && request.resource.data.resolved == false
+        && request.resource.data.type in ['hoop', 'net', 'light', 'floor', 'closed', 'dirty', 'other']
+        && request.resource.data.get('confirms', []).size() <= 1;
       allow update: if isAdmin()
-        || (active() && onlyChanged(['confirms']) && request.resource.data.confirms.toSet().difference(resource.data.confirms.toSet()).hasOnly([me()]))
+        || (active() && onlyChanged(['confirms']) && request.resource.data.confirms.toSet().difference(resource.data.confirms.toSet()).hasOnly([me()])
+            && resource.data.confirms.toSet().difference(request.resource.data.confirms.toSet()).size() == 0)
         || (active() && onlyChanged(['resolved', 'fixedBy', 'fixedByName', 'fixedAt']) && request.resource.data.resolved == true && request.resource.data.fixedBy == me());
       allow delete: if isAdmin() || (signedIn() && resource.data.by == me());
     }
     match /checkins/{id} {
       allow read: if signedIn();
-      allow create: if active() && request.resource.data.userId == me();
+      allow create: if active() && safeId(id) && request.resource.data.userId == me();
       allow delete: if isAdmin() || (signedIn() && resource.data.userId == me());
     }
 
     // ── Matchs ──
     match /matches/{id} {
       allow read: if signedIn();
-      allow create: if active() && request.resource.data.creatorId == me();
+      allow create: if active() && safeId(id) && request.resource.data.creatorId == me()
+        && request.resource.data.get('playerIds', []).size() <= 30;
+      // l'organisateur gère son match ; les autres ne font qu'entrer / sortir eux-mêmes
+      // (en partant, je peux faire monter le premier de la liste d'attente)
       allow update: if isAdmin() || (signedIn() && resource.data.creatorId == me())
-        || (active() && onlyChanged(['playerIds', 'playerNames']))
-        || (active() && onlyChanged(['waitIds', 'waitNames']))
-        || (active() && onlyChanged(['playerIds', 'playerNames', 'waitIds', 'waitNames']))
-        || (active() && onlyChanged(['mutedBy'])
-            && request.resource.data.mutedBy.toSet().difference(resource.data.get('mutedBy', []).toSet())
-              .union(resource.data.get('mutedBy', []).toSet().difference(request.resource.data.mutedBy.toSet())).hasOnly([me()]));
+        || (active() && onlyChanged(['playerIds', 'playerNames', 'waitIds', 'waitNames'])
+            && request.resource.data.get('playerIds', []).size() <= resource.data.get('max', 30)
+            && request.resource.data.get('playerIds', []).size() == request.resource.data.get('playerNames', []).size()
+            && request.resource.data.get('waitIds', []).size() <= 30
+            && (
+              (listDiffOnly('playerIds', [me()]) && listDiffOnly('waitIds', [me()]))
+              || (resource.data.get('waitIds', []).size() > 0 && me() in resource.data.playerIds && !(me() in request.resource.data.playerIds)
+                  && listDiffOnly('playerIds', [me(), resource.data.waitIds[0]]) && listDiffOnly('waitIds', [resource.data.waitIds[0]]))
+            ))
+        || (active() && onlyChanged(['mutedBy']) && listDiffOnly('mutedBy', [me()]));
       allow delete: if isAdmin() || (signedIn() && resource.data.creatorId == me());
+    }
+    // Scores : saisis une seule fois par l'organisateur, après le match, avec ses joueurs (la cote est recalculée par l'app)
+    match /matchResults/{id} {
+      allow read: if signedIn();
+      allow create: if active() && request.resource.data.by == me() && request.resource.data.matchId == id
+        && get(/databases/$(database)/documents/matches/$(id)).data.creatorId == me()
+        && request.resource.data.scoreA is int && request.resource.data.scoreA >= 0 && request.resource.data.scoreA <= 300
+        && request.resource.data.scoreB is int && request.resource.data.scoreB >= 0 && request.resource.data.scoreB <= 300
+        && request.resource.data.players.size() <= 30
+        && get(/databases/$(database)/documents/matches/$(id)).data.get('playerIds', []).toSet().union([me()].toSet()).hasAll(request.resource.data.players);
+      allow update, delete: if isAdmin();
+    }
+    // Équipes : le capitaine gère tout ; les autres ne peuvent qu'entrer (si ouvert) ou sortir eux-mêmes
+    match /teams/{id} {
+      allow read: if signedIn();
+      allow create: if active() && safeId(id) && request.resource.data.ownerId == me() && request.resource.data.memberIds.hasOnly([me()])
+        && str(request.resource.data.get('name', ''), 40) && notImpersonating(request.resource.data.get('name', ''))
+        && request.resource.data.get('color', '#000000').matches('^#[0-9A-Fa-f]{6}$');
+      allow update: if isAdmin()
+        || (signedIn() && resource.data.ownerId == me() && request.resource.data.ownerId == me()
+            && request.resource.data.get('color', '#000000').matches('^#[0-9A-Fa-f]{6}$') && request.resource.data.memberIds.size() <= 15)
+        || (active() && onlyChanged(['memberIds', 'memberNames']) && listDiffOnly('memberIds', [me()])
+            && (resource.data.get('open', true) == true || !(me() in request.resource.data.memberIds))
+            && request.resource.data.memberIds.size() <= 15);
+      allow delete: if isAdmin() || (signedIn() && resource.data.ownerId == me());
     }
 
     // ── Fil, commentaires, stories ──
     match /feed/{id} {
       allow read: if signedIn();
-      allow create: if active() && request.resource.data.authorId == me();
-      allow update: if isAdmin() || (signedIn() && resource.data.authorId == me())
+      allow create: if active() && safeId(id) && request.resource.data.authorId == me()
+        && str(request.resource.data.get('text', ''), 5000) && request.resource.data.get('likes', {}).size() == 0
+        && request.resource.data.get('commentCount', 0) == 0;
+      allow update: if isAdmin() || (signedIn() && resource.data.authorId == me() && request.resource.data.authorId == me())
         || (active() && onlyChanged(['likes']) && ownKeyOnly('likes'))
-        || (active() && onlyChanged(['votes', 'totalVotes']) && ownKeyOnly('votes') && !(me() in resource.data.get('votes', {})))
-        || (active() && onlyChanged(['commentCount']));
+        || (active() && onlyChanged(['votes', 'totalVotes']) && ownKeyOnly('votes') && !(me() in resource.data.get('votes', {}))
+            && request.resource.data.totalVotes == resource.data.get('totalVotes', 0) + 1)
+        // compteur de commentaires : +1 ou -1 à la fois
+        || (active() && onlyChanged(['commentCount']) && request.resource.data.commentCount is int
+            && (request.resource.data.commentCount == resource.data.get('commentCount', 0) + 1 || request.resource.data.commentCount == resource.data.get('commentCount', 0) - 1));
       allow delete: if isAdmin() || (signedIn() && resource.data.authorId == me());
 
       match /comments/{cid} {
         allow read: if signedIn();
-        allow create: if active() && request.resource.data.authorId == me();
+        allow create: if active() && safeId(cid) && request.resource.data.authorId == me() && str(request.resource.data.get('text', ''), 2000);
         allow delete: if isAdmin() || (signedIn() && (resource.data.authorId == me()
           || get(/databases/$(database)/documents/feed/$(id)).data.authorId == me()));
       }
     }
     match /stories/{id} {
       allow read: if signedIn();
-      allow create: if active() && request.resource.data.authorId == me();
-      allow update, delete: if isAdmin() || (signedIn() && resource.data.authorId == me());
+      allow create: if active() && safeId(id) && request.resource.data.authorId == me()
+        && (!('expiresAt' in request.resource.data) || request.resource.data.expiresAt <= request.time + duration.value(25, 'h'));
+      allow update: if isAdmin() || (signedIn() && resource.data.authorId == me() && request.resource.data.authorId == me()
+        && (!('expiresAt' in request.resource.data) || request.resource.data.expiresAt <= request.time + duration.value(25, 'h')));
+      allow delete: if isAdmin() || (signedIn() && resource.data.authorId == me());
     }
 
     // ── Messages privés : seuls les deux membres (id = uidA_uidB) ──
     match /conversations/{cid} {
+      function pairOk() { return cid.matches('^[A-Za-z0-9]{1,128}_[A-Za-z0-9]{1,128}$') && me() in cid.split('_'); }
       // get : l'id contient les deux uid ; list : la requête filtre sur members
-      allow get, write: if isMember() && me() in cid.split('_');
+      allow get, delete: if isMember() && pairOk();
+      allow create, update: if isMember() && pairOk() && (!('members' in request.resource.data) || request.resource.data.members.toSet() == cid.split('_').toSet());
       allow list: if isMember() && me() in resource.data.members;
       match /messages/{mid} {
         allow read: if isMember() && me() in cid.split('_');
-        allow create: if active() && me() in cid.split('_') && request.resource.data.from == me() && !blockedBy(request.resource.data.get('to', ''));
+        // le destinataire est forcément l'autre membre, et il ne doit pas m'avoir bloqué
+        allow create: if active() && safeId(mid) && cid.matches('^[A-Za-z0-9]{1,128}_[A-Za-z0-9]{1,128}$') && me() in cid.split('_')
+          && request.resource.data.from == me()
+          && request.resource.data.get('to', '') in cid.split('_') && request.resource.data.get('to', '') != me()
+          && !blockedBy(request.resource.data.to)
+          && str(request.resource.data.get('text', ''), 4000);
         allow delete: if (isMember() && resource.data.from == me()) || isAdmin();
       }
     }
 
-    // ── Chats publics des terrains et des matchs ──
+    // ── Chats publics des terrains, des matchs et des équipes ──
     match /courtChats/{chatId}/messages/{mid} {
       allow read: if signedIn();
-      allow create: if active() && (request.resource.data.from == me()
-        || (request.resource.data.from == 'courtup_bot_v1' && request.resource.data.isBot == true));
+      allow create: if active() && safeId(mid) && str(request.resource.data.get('text', ''), 2000) && (
+        (request.resource.data.from == me() && request.resource.data.get('isBot', false) == false && notImpersonating(request.resource.data.get('fromName', '')))
+        // message automatique « CourtUp » d'un match : écrit par un joueur ou l'organisateur de ce match, texte court
+        || (request.resource.data.from == 'courtup_bot_v1' && request.resource.data.isBot == true && chatId.matches('^match_[A-Za-z0-9_-]+$')
+            && str(request.resource.data.text, 160)
+            && (me() in get(/databases/$(database)/documents/matches/$(chatId.split('_')[1])).data.get('playerIds', [])
+                || get(/databases/$(database)/documents/matches/$(chatId.split('_')[1])).data.creatorId == me()))
+        || isAdmin());
       allow delete: if isAdmin() || (signedIn() && resource.data.from == me());
     }
 
@@ -156,8 +249,11 @@ service cloud.firestore {
     match /calls/{callId} {
       function inCall(d) { return signedIn() && (d.from == me() || d.to == me()); }
       allow read: if inCall(resource.data);
-      allow create: if active() && request.resource.data.from == me() && !blockedBy(request.resource.data.to);
-      allow update: if inCall(resource.data);
+      allow create: if active() && safeId(callId) && request.resource.data.from == me() && request.resource.data.to is string
+        && request.resource.data.to != me() && !blockedBy(request.resource.data.to);
+      // personne ne peut détourner l'appel vers quelqu'un d'autre
+      allow update: if inCall(resource.data) && request.resource.data.from == resource.data.from && request.resource.data.to == resource.data.to;
+      allow delete: if inCall(resource.data);
       match /{side}/{cand} {
         allow read, create: if signedIn() && side in ['callerCandidates', 'calleeCandidates']
           && inCall(get(/databases/$(database)/documents/calls/$(callId)).data);
@@ -166,55 +262,47 @@ service cloud.firestore {
 
     // ── Liste d'attente (boutique, tournois) ──
     match /waitlist/{id} {
-      allow create, update: if isMember() && request.resource.data.uid == me();
+      allow create, update: if isMember() && safeId(id) && request.resource.data.uid == me();
       allow read: if isAdmin();
     }
 
     // ── Notifications ──
     match /notifications/{id} {
       allow read: if signedIn() && resource.data.toId == me();
-      allow create: if active() && ((request.resource.data.fromId == me() && !blockedBy(request.resource.data.toId)) || (isAdmin() && request.resource.data.fromId == 'system'));
+      allow create: if safeId(id) && active() && (
+        (request.resource.data.fromId == me() && request.resource.data.toId is string && request.resource.data.toId != me()
+          && !(request.resource.data.get('type', '') in ['broadcast', 'warning', 'admin_court', 'system'])
+          && notImpersonating(request.resource.data.get('fromName', ''))
+          && request.resource.data.get('read', false) == false
+          && str(request.resource.data.get('body', ''), 300) && str(request.resource.data.get('title', ''), 120)
+          && !blockedBy(request.resource.data.toId))
+        || (isAdmin() && (request.resource.data.fromId == 'system' || request.resource.data.fromId == me()))
+        // alerte « nouveau terrain proposé » : seulement vers un admin
+        || (request.resource.data.fromId == me() && request.resource.data.get('type', '') == 'admin_court'
+            && exists(/databases/$(database)/documents/admins/$(request.resource.data.toId))));
       allow update: if signedIn() && resource.data.toId == me() && onlyChanged(['read', 'seen']);
       allow delete: if isAdmin() || (signedIn() && resource.data.toId == me());
     }
 
     // ── Modération ──
     match /reports/{id} {
-      allow create: if isMember() && request.resource.data.reporterId == me();
+      allow create: if isMember() && safeId(id) && (request.resource.data.reporterId == me()
+        || (request.resource.data.reporterId == 'courtup_bot_v1' && request.resource.data.get('authorId', '') == me()));
       allow read, update, delete: if isAdmin();
     }
     match /activity_logs/{id} {
       allow read, create: if isAdmin();
     }
     match /emailQueue/{id} {
-      allow create: if isMember() && request.resource.data.to == request.auth.token.email;
+      allow create: if isMember() && safeId(id) && request.resource.data.to == request.auth.token.email;
     }
 
-    // ── Anciennes collections (lecture seule) ──
     // Réglages de l'app (hébergeur vidéo…) : lisibles par les membres, modifiables par les admins
     match /config/{id} {
       allow read: if signedIn();
       allow write: if isAdmin();
     }
-    // Scores des matchs : saisis une seule fois par l'organisateur (id = id du match)
-    match /matchResults/{id} {
-      allow read: if signedIn();
-      allow create: if active() && request.resource.data.by == me() && request.resource.data.matchId == id
-        && get(/databases/$(database)/documents/matches/$(id)).data.creatorId == me();
-      allow update, delete: if isAdmin();
-    }
-    // Équipes : le capitaine gère tout ; les autres ne peuvent qu'entrer (si ouvert) ou sortir eux-mêmes
-    match /teams/{id} {
-      allow read: if signedIn();
-      allow create: if active() && request.resource.data.ownerId == me() && request.resource.data.memberIds.hasOnly([me()]);
-      allow update: if isAdmin() || (signedIn() && resource.data.ownerId == me())
-        || (active() && onlyChanged(['memberIds', 'memberNames'])
-            && request.resource.data.memberIds.toSet().difference(resource.data.memberIds.toSet())
-                 .union(resource.data.memberIds.toSet().difference(request.resource.data.memberIds.toSet())).hasOnly([me()])
-            && (resource.data.get('open', true) == true || !(me() in request.resource.data.memberIds))
-            && request.resource.data.memberIds.size() <= 15);
-      allow delete: if isAdmin() || (signedIn() && resource.data.ownerId == me());
-    }
+    // ── Anciennes collections (lecture seule) ──
     match /basket_news/{id} { allow read: if signedIn(); }
   }
 }

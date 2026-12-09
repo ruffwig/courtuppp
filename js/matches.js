@@ -34,7 +34,7 @@ function matchHTML(m) {
   const pct = Math.min(100, Math.round(ids.length / max * 100));
   const court = m.courtId && courtMap.get(m.courtId);
   const dist = court && S.coords ? fmtDist(distM(S.coords.lat, S.coords.lng, court.lat, court.lng)) : '';
-  return `<article class="match ${joined ? 'joined' : ''} ${full && !joined ? 'full' : ''}" data-act="openMatch" data-id="${m.id}">
+  return `<article class="match ${joined ? 'joined' : ''} ${full && !joined ? 'full' : ''}" data-act="openMatch" data-id="${esc(m.id)}">
     <div class="match-top"><div class="match-format">${esc(matchFormat(m))}</div>
       <div style="flex:1;min-width:0"><div class="match-title">${esc(m.title || 'Match')}</div>
         <div class="match-meta"><span class="tag"><i class="fa-regular fa-clock"></i> ${esc(whenLabel(m))}</span>
@@ -43,7 +43,7 @@ function matchHTML(m) {
     <div class="match-foot">
       <div class="stack">${ids.slice(0, 5).map((id, i) => avatar(names[i] || '?', (S.playersById[id] || {}).avatarUrl, id)).join('')}</div>
       <div class="slots">${ids.length}/${max} joueurs${full ? ', complet' : ''}<div class="slots-bar"><i style="width:${pct}%"></i></div></div>
-      ${joined ? `<span class="tag tag-green"><i class="fa-solid fa-check"></i> Inscrit</span>` : (m.waitIds || []).includes(S.uid) ? `<span class="tag tag-yellow"><i class="fa-solid fa-hourglass-half"></i> En attente</span>` : full ? `<button class="btn btn-ghost btn-xs" data-act="waitMatch" data-id="${m.id}">Liste d'attente</button>` : `<button class="btn btn-ball btn-xs" data-act="joinMatch" data-id="${m.id}">Rejoindre</button>`}
+      ${joined ? `<span class="tag tag-green"><i class="fa-solid fa-check"></i> Inscrit</span>` : (m.waitIds || []).includes(S.uid) ? `<span class="tag tag-yellow"><i class="fa-solid fa-hourglass-half"></i> En attente</span>` : full ? `<button class="btn btn-ghost btn-xs" data-act="waitMatch" data-id="${esc(m.id)}">Liste d'attente</button>` : `<button class="btn btn-ball btn-xs" data-act="joinMatch" data-id="${esc(m.id)}">Rejoindre</button>`}
     </div></article>`;
 }
 function renderMatches() {
@@ -100,7 +100,9 @@ A.joinMatch = async el => {
       const ids = d.data().playerIds || [];
       if (ids.includes(S.uid)) return;
       if (ids.length >= max) throw new Error('Le match est complet');
-      tx.update(ref, { playerIds: FV.arrayUnion(S.uid), playerNames: FV.arrayUnion(S.name) });
+      // listes explicites (et non arrayUnion) : un nom par joueur, même si deux joueurs ont le même pseudo
+      const names = ids.map((id, i) => (d.data().playerNames || [])[i] || 'Joueur');
+      tx.update(ref, { playerIds: [...ids, S.uid], playerNames: [...names, S.name] });
     });
     const n = (m.playerIds || []).length + 1;
     notifyMatch(m, { type: 'match', title: 'Nouveau joueur', body: `${S.name} a rejoint « ${m.title || 'ton match'} » (${n}/${max})` }, true);
@@ -149,22 +151,26 @@ async function leaveMatch(m) {
   if (!await confirmBox('Te désinscrire ?', `Tu quittes « ${m.title || 'ce match'} ».`, 'Me désinscrire')) return;
   try {
     let promoted = null;
+    // messages automatiques envoyés tant que je fais encore partie du match (les règles l'exigent)
+    const left0 = (m.playerIds || []).filter(id => id !== S.uid).length + ((m.waitIds || []).length ? 1 : 0);
+    const max0 = m.max || MAX_BY_FORMAT[matchFormat(m)] || 10;
+    await matchSystemMsg(m.id, `👋 ${S.name} a quitté le match (${left0}/${max0})`);
+    if ((m.waitIds || []).length) await matchSystemMsg(m.id, `✅ ${(m.waitNames || [])[0] || 'Un joueur'} passe de la liste d'attente au match`);
     await db.runTransaction(async tx => {
       const ref = db.collection('matches').doc(m.id); const d = await tx.get(ref); if (!d.exists) return;
-      const v = d.data(), wait = v.waitIds || [], wn = v.waitNames || [];
-      const upd = { playerIds: (v.playerIds || []).filter(x => x !== S.uid), playerNames: (v.playerNames || []).filter((x, i) => (v.playerIds || [])[i] !== S.uid && x !== S.name) };
+      const v = d.data(), wait = v.waitIds || [], wn = v.waitNames || [], ids = v.playerIds || [];
+      const names = ids.map((id, i) => (v.playerNames || [])[i] || 'Joueur');
+      const upd = { playerIds: ids.filter(x => x !== S.uid), playerNames: names.filter((x, i) => ids[i] !== S.uid) };
       if (wait.length) { promoted = { id: wait[0], name: wn[0] || 'Joueur' }; upd.playerIds.push(promoted.id); upd.playerNames.push(promoted.name); upd.waitIds = wait.slice(1); upd.waitNames = wn.slice(1); }
       tx.update(ref, upd);
     });
     db.collection('userStats').doc(S.uid).set({ games: FV.increment(-1) }, { merge: true }).catch(() => {});
     if (promoted) {
       notify(promoted.id, { type: 'match', matchId: m.id, matchTitle: m.title || 'Match', title: 'Une place s\'est libérée !', body: `Tu passes de la liste d'attente à inscrit pour « ${m.title || 'le match'} ».` });
-      matchSystemMsg(m.id, `✅ ${promoted.name} passe de la liste d'attente au match`);
     }
     const left = (m.playerIds || []).filter(id => id !== S.uid).length + (promoted ? 1 : 0);
     const max = m.max || MAX_BY_FORMAT[matchFormat(m)] || 10;
     notifyMatch(m, { type: 'match_leave', title: 'Un joueur a quitté le match', body: `${S.name} s'est désinscrit de « ${m.title || 'ton match'} ». Il reste ${left}/${max} joueurs.` }, true);
-    matchSystemMsg(m.id, `👋 ${S.name} a quitté le match (${left}/${max})`);
     toast('Désinscription prise en compte', '👋');
   } catch (e) { toastErr('Action impossible', e); }
 }
@@ -236,7 +242,7 @@ function openCreateMatch(preset = {}) {
         <label class="field"><span>Date et heure</span><input id="cm-when" type="datetime-local" value="${local}"></label>
         <label class="field"><span>Durée</span><select id="cm-dur"><option value="60">1 h</option><option value="90" selected>1 h 30</option><option value="120">2 h</option><option value="180">3 h</option></select></label>
       </div>
-      <label class="field"><span>Terrain</span><select id="cm-court"><option value="">Autre lieu (préciser)</option>${nearby.map(({ t, d }) => `<option value="${t.id}" ${t.id === courtId ? 'selected' : ''}>${esc(t.name || 'Terrain')}${S.coords ? ' (' + fmtDist(d) + ')' : ''}</option>`).join('')}</select></label>
+      <label class="field"><span>Terrain</span><select id="cm-court"><option value="">Autre lieu (préciser)</option>${nearby.map(({ t, d }) => `<option value="${esc(t.id)}" ${t.id === courtId ? 'selected' : ''}>${esc(t.name || 'Terrain')}${S.coords ? ' (' + fmtDist(d) + ')' : ''}</option>`).join('')}</select></label>
       <label class="field ${courtId ? 'hidden' : ''}" id="cm-loc-wrap"><span>Lieu</span><input id="cm-loc" maxlength="80" placeholder="Adresse ou nom du lieu" value="${esc(preset.loc || '')}"></label>
       <div class="field-row">
         <label class="field"><span>Niveau</span><select id="cm-level"><option value="">Tous niveaux</option><option>Débutant</option><option>Intermédiaire</option><option>Confirmé</option></select></label>

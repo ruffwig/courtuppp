@@ -1,0 +1,2 @@
+// Thème appliqué avant le rendu pour éviter le flash (fichier séparé : aucun script dans le HTML, politique CSP stricte)
+(function () { try { var t = localStorage.getItem('cu_theme') || 'dark'; var d = t === 'dark' || (t === 'auto' && matchMedia('(prefers-color-scheme: dark)').matches); document.documentElement.dataset.theme = d ? 'dark' : 'light'; var a = localStorage.getItem('cu_accent'); if (/^#[0-9a-fA-F]{6}$/.test(a || '')) document.documentElement.style.setProperty('--ball', a); } catch (e) {} })();

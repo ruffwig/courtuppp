@@ -13,7 +13,7 @@ function openOnboarding() {
   pushLayer(close);
   const STEPS = 4;
   const dots = () => `<div class="onb-dots">${Array.from({ length: STEPS }, (_, i) => `<i class="${i === st.step ? 'on' : i < st.step ? 'done' : ''}"></i>`).join('')}</div>`;
-  const chips = (list, val, key) => `<div class="onb-chips">${list.map(x => `<button class="chip ${val === x ? 'active' : ''}" data-set="${key}" data-v="${esc(x)}">${esc(x)}</button>`).join('')}</div>`;
+  const chips = (list, val, key) => `<div class="onb-chips">${list.map(x => `<button class="chip ${val === x ? 'active' : ''}" data-set="${esc(key)}" data-v="${esc(x)}">${esc(x)}</button>`).join('')}</div>`;
   const nearCourts = () => {
     const c = st.center; if (!c) return [];
     return S.courts.map(t => [distM(c.lat, c.lng, t.lat, t.lng), t]).filter(([d]) => d < 8000).sort((a, b) => a[0] - b[0]).slice(0, 6);
@@ -35,7 +35,7 @@ function openOnboarding() {
       const list = nearCourts();
       body = `<h1>Tes terrains</h1><p>Ajoute tes terrains habituels en favoris : tu verras qui y joue.</p>
         <div class="onb-courts">${list.length ? list.map(([d, t]) => `<button class="onb-court ${st.saved.has(t.id) ? 'on' : ''}" data-court="${esc(t.id)}">
-          <img src="${esc(courtImg(t))}" alt="" loading="lazy" onerror="this.src='${COURT_IMG}'"><div><b>${esc(t.name || 'Terrain')}</b><small>${fmtDist(d)} · ${esc(t.type || 'Extérieur')}</small></div>
+          <img src="${esc(courtImg(t))}" alt="" loading="lazy" data-fb="court"><div><b>${esc(t.name || 'Terrain')}</b><small>${fmtDist(d)} · ${esc(t.type || 'Extérieur')}</small></div>
           <i class="fa-${st.saved.has(t.id) ? 'solid' : 'regular'} fa-heart"></i></button>`).join('')
           : `<div class="empty" style="padding:30px 10px"><b>Aucun terrain trouvé autour</b>Tu pourras en ajouter depuis l'onglet Terrains.</div>`}</div>`;
     }

@@ -80,10 +80,19 @@ const fmtDist = m => m < 1000 ? Math.round(m) + ' m' : (m / 1000).toFixed(m < 10
 /* Couleurs d'avatar stables */
 const AV_COLORS = ['#FF6B1A', '#3D7BFF', '#2FD18B', '#B65CFF', '#FF4D8D', '#F5A524', '#14B8C4', '#6C7BFF'];
 function avColor(id) { let h = 0; for (const c of String(id || 'x')) h = (h * 31 + c.charCodeAt(0)) | 0; return AV_COLORS[Math.abs(h) % AV_COLORS.length]; }
+/* images de secours et petits interrupteurs, sans code dans le HTML (compatible avec la politique de sécurité CSP) */
+document.addEventListener('error', e => {
+  const t = e.target; if (!t || t.tagName !== 'IMG' || !t.dataset.fb) return;
+  const k = t.dataset.fb; t.removeAttribute('data-fb');
+  if (k === 'court') t.src = './icons/court-default.jpg';
+  else if (k === 'news') t.outerHTML = '<span class="news-ph">🏀</span>';
+  else t.remove();
+}, true);
+document.addEventListener('click', e => { const t = e.target.closest && e.target.closest('[data-toggle]'); if (t) t.classList.toggle(t.dataset.toggle); });
 function avatar(name, url, id, extra = '') {
   const u = safeUrl(url);
   const ini = esc((String(name || '?').trim()[0] || '?').toUpperCase());
-  return `<span class="av ${extra}" style="background:${avColor(id || name)}">${u ? `<img src="${esc(u)}" alt="" loading="lazy" onerror="this.remove()">` : ''}${u ? '' : ini}</span>`;
+  return `<span class="av ${extra}" style="background:${avColor(id || name)}">${u ? `<img src="${esc(u)}" alt="" loading="lazy" data-fb="rm">` : ''}${u ? '' : ini}</span>`;
 }
 function linkify(text) {
   return esc(text).replace(/(^|\s)(#[\p{L}\p{N}_]+|@[\p{L}\p{N}_]+)/gu, '$1<span class="ht">$2</span>')
@@ -308,11 +317,11 @@ A.back = () => { go(S.prevViews.length ? S.prevViews.pop() : 'home', true); };
 function setNavBadge(key, n) {
   if (S.view === key && key !== 'messages') n = 0;
   S.nb = S.nb || {}; S.nb[key] = n;
-  $$(`#nb-${key}, [data-nb="${key}"]`).forEach(el => { el.textContent = n > 99 ? '99+' : n; el.classList.toggle('on', n > 0); });
+  $$(`#nb-${key}, [data-nb="${esc(key)}"]`).forEach(el => { el.textContent = n > 99 ? '99+' : n; el.classList.toggle('on', n > 0); });
 }
 function setDot(id, n) {
   S.counts[id] = n;
-  $$(`#${id}, [data-dot="${id}"]`).forEach(el => { el.textContent = n > 99 ? '99+' : n; el.classList.toggle('on', n > 0); });
+  $$(`#${id}, [data-dot="${esc(id)}"]`).forEach(el => { el.textContent = n > 99 ? '99+' : n; el.classList.toggle('on', n > 0); });
 }
 
 /* ───────── Barre du haut (selon l'onglet) ───────── */
@@ -325,7 +334,7 @@ function renderTopbar(view = S.view) {
   const shown = { home: 1, map: 1, profile: 1, shorts: 1, messages: 1, matches: 1, teams: 1 };
   tb.classList.toggle('hide', !shown[view]);
   if (!shown[view]) return;
-  const dot = id => `<span class="dot-count" data-dot="${id}"></span>`;
+  const dot = id => `<span class="dot-count" data-dot="${esc(id)}"></span>`;
   const msgs = `<button class="icon-btn" data-act="comm" data-k="messages" aria-label="Messages"><i class="fa-regular fa-paper-plane"></i>${dot('msg-count')}</button>`;
   const admin = S.isAdmin ? `<button class="icon-btn" data-act="go" data-view="admin" aria-label="Administration"><i class="fa-solid fa-shield-halved"></i>${dot('admin-count')}</button>` : '';
   const search = `<button class="icon-btn" data-act="openSearch" aria-label="Rechercher"><i class="fa-solid fa-magnifying-glass"></i></button>`;
@@ -342,7 +351,7 @@ function renderTopbar(view = S.view) {
     const pills = [['shorts', 'Shorts', ''], ['messages', 'Messages', 'msg-count'], ['players', 'Joueurs', ''], ['matches', 'Matchs', ''], ['teams', 'Équipes', '']];
     tb.dataset.seg = '1';
     $('#tb-seg') || tb.insertAdjacentHTML('beforeend', '<div class="tb-seg" id="tb-seg" role="tablist"></div>');
-    $('#tb-seg').innerHTML = pills.map(([key, lab, d]) => `<button class="comm-pill ${key === k ? 'on' : ''}" role="tab" aria-selected="${key === k}" data-act="comm" data-k="${key}">${lab}${d ? dot(d) : key === 'matches' ? '<span class="dot-count" data-nb="matches"></span>' : ''}</button>`).join('');
+    $('#tb-seg').innerHTML = pills.map(([key, lab, d]) => `<button class="comm-pill ${key === k ? 'on' : ''}" role="tab" aria-selected="${key === k}" data-act="comm" data-k="${esc(key)}">${lab}${d ? dot(d) : key === 'matches' ? '<span class="dot-count" data-nb="matches"></span>' : ''}</button>`).join('');
   } else { delete tb.dataset.seg; $('#tb-seg') && $('#tb-seg').remove(); }
   tb.classList.toggle('titled', view !== 'home');
   $('#tb-left').innerHTML = l; $('#tb-center').innerHTML = c; $('#tb-right').innerHTML = r;
@@ -436,9 +445,9 @@ const FRIEND_KIND = {
 /** même notification à plusieurs joueurs : lots de 10, car les règles vérifient chaque destinataire (blocage) */
 async function notifyMany(ids, data) {
   const list = [...new Set(ids)].filter(id => id && id !== S.uid);
-  for (let i = 0; i < list.length; i += 10) {
+  for (let i = 0; i < list.length; i += 8) {
     const b = db.batch();
-    list.slice(i, i + 10).forEach(toId => b.set(db.collection('notifications').doc(), { toId, read: false, seen: false, createdAt: TS(), ...data }));
+    list.slice(i, i + 8).forEach(toId => b.set(db.collection('notifications').doc(), { toId, read: false, seen: false, createdAt: TS(), ...data }));
     await b.commit().catch(e => console.warn('notifications', e));
   }
 }
@@ -457,9 +466,9 @@ function notifyFollowers(kind, extra = {}) {
   const [verb] = FRIEND_KIND[kind] || ['a publié'];
   const list = [...ids].slice(0, 400);
   // lots de 10 : les règles vérifient pour chaque destinataire qu'il ne m'a pas bloqué (20 lectures max par lot)
-  for (let i = 0; i < list.length; i += 10) {
+  for (let i = 0; i < list.length; i += 8) {
     const b = db.batch();
-    list.slice(i, i + 10).forEach(toId => b.set(db.collection('notifications').doc(), {
+    list.slice(i, i + 8).forEach(toId => b.set(db.collection('notifications').doc(), {
       toId, fromId: S.uid, fromName: S.name, fromAvatar: S.avatar || '', read: false, seen: false, createdAt: TS(),
       type: 'friend_post', kind, title: S.name + ' ' + verb, ...extra
     }));
