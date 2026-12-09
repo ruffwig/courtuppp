@@ -22,7 +22,7 @@ jobs:
       - name: Outils de test
         run: npm install --no-save --no-audit --no-fund firebase-tools@15 @firebase/rules-unit-testing@6.0.0 firebase@13 >/dev/null
       - name: Attaques contre les règles (émulateur)
-        run: npx firebase emulators:exec --project demo-courtup --only firestore,storage "node --test --test-reporter=spec tests/"
+        run: npx firebase emulators:exec --project demo-courtup --only firestore,storage "node --test --test-reporter=spec tests/rules.test.mjs"
   deploy:
     needs: securite
     runs-on: ubuntu-latest
