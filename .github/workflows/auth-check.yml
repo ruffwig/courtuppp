@@ -1,0 +1,27 @@
+# Diagnostic (et réparation) de la connexion Firebase. Lancement manuel : onglet Actions → « Connexion Firebase ».
+name: Connexion Firebase
+on:
+  workflow_dispatch:
+    inputs:
+      mode:
+        description: 'diag (lecture seule) ou fix (répare)'
+        default: diag
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      - name: Clé
+        env: { SA: '${{ secrets.FIREBASE_SERVICE_ACCOUNT }}' }
+        run: printf '%s' "$SA" > "$RUNNER_TEMP/sa.json"
+      - name: Diagnostic
+        env: { GOOGLE_APPLICATION_CREDENTIALS: '${{ runner.temp }}/sa.json', MODE: '${{ inputs.mode }}' }
+        run: |
+          npm install --no-save --no-audit --no-fund google-auth-library@9 >/dev/null
+          node .github/scripts/auth-check.mjs
+      - name: Effacer la clé
+        if: always()
+        run: rm -f "$RUNNER_TEMP/sa.json"
