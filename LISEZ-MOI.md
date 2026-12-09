@@ -1,3 +1,11 @@
+# CourtUp v13.3
+
+**Emails CourtUp — v13.3**
+- Adresse de contact : courtupsocial@gmail.com (app, pages légales, guide de publication).
+- Emails de compte en français (validation de l'adresse, mot de passe oublié).
+- Nouveau service d'envoi `outils/mailer` : emails au design CourtUp (bannière, bouton, logo) envoyés par courtupsocial@gmail.com. À installer une fois (voir son LISEZ-MOI) ; sans lui, l'app garde les emails Firebase classiques.
+- Nouvelle page `action.html` : validation de l'email et choix d'un nouveau mot de passe aux couleurs de CourtUp. L'app se met à jour toute seule quand l'email est validé dans un autre onglet.
+
 # CourtUp v13.2
 
 **Corrections v13.2 — l'app redevient accessible**

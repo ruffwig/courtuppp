@@ -20,7 +20,10 @@ window.CU_CONFIG = {
   courtRadius: 120,
   // modes de connexion activés dans Firebase (Authentication → Sign-in method) : ajoute 'google' / 'apple' une fois activés
   authProviders: [],
-  supportEmail: "support@courtup.gg",
+  supportEmail: "courtupsocial@gmail.com",
+  // Emails CourtUp (validation, mot de passe oublié) envoyés depuis courtupsocial@gmail.com avec le design CourtUp.
+  // Colle ici l'adresse de l'application web Apps Script (voir outils/mailer/LISEZ-MOI.md). Vide = emails Firebase classiques.
+  mailerUrl: "",
   // Appels : serveurs TURN (facultatif). Sans TURN, les appels marchent sur la plupart
   // des réseaux (wifi, 4G/5G) ; certains réseaux d'entreprise ou d'école les bloquent.
   // Exemple : [{ urls: "turn:turn.exemple.com:3478", username: "…", credential: "…" }]

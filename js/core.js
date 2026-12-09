@@ -6,6 +6,7 @@
 firebase.initializeApp(CU_CONFIG.firebase);
 const db = firebase.firestore();
 const auth = firebase.auth();
+auth.languageCode = 'fr';                    // emails Firebase (validation, mot de passe) en français
 let storage = null;
 try { storage = firebase.storage(); } catch (e) { console.warn('Storage indisponible', e); }
 // Pas de cache disque Firestore : il grossissait (30 Mo) et bloquait le démarrage.

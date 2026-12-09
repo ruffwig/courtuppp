@@ -135,6 +135,6 @@ Pas de violence, pas de contenu sexuel, pas d'achats. Classement attendu : **12 
 ## Avant d'envoyer
 
 - [ ] Mentions légales complétées : nom, adresse, directeur de la publication (`legal/mentions.html`).
-- [ ] Une vraie adresse de contact qui fonctionne, à la place de `support@courtup.gg` (`js/config.js` et pages légales).
+- [x] Adresse de contact : courtupsocial@gmail.com.
 - [ ] Google et Apple activés dans Firebase, `google-services.json` en secret GitHub.
 - [ ] Tester l'APK sur un vrai téléphone : connexion, carte, position, photo, appel.

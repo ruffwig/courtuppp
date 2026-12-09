@@ -138,6 +138,8 @@ function scheduleVerifyPoll() {
   verifyPoll = setTimeout(() => { verifyTries++; if (!document.hidden) checkVerified(true); scheduleVerifyPoll(); }, VERIFY_STEPS[verifyTries] * 1000);
 }
 document.addEventListener('visibilitychange', () => { if (!document.hidden && !$('#auth-verify').classList.contains('hidden')) checkVerified(true); });
+// lien validé dans un autre onglet (page action.html) : on met à jour tout de suite
+window.addEventListener('storage', e => { if (e.key === 'cu_verified_at' && !$('#auth-verify').classList.contains('hidden')) checkVerified(true); });
 function showVerify(user) {
   window.splashDone ? splashDone() : $('#splash').classList.add('out');
   $('#app').classList.add('hidden');
@@ -153,9 +155,25 @@ function showVerify(user) {
 const verifyMsg = e => e && e.code === 'auth/too-many-requests'
   ? "Firebase a temporairement bloqué cet appareil après trop de tentatives. Réessaie dans une heure, ou depuis un autre appareil / réseau (4G)."
   : authErr(e);
+// Emails CourtUp envoyés par courtupsocial@gmail.com (outils/mailer). Renvoie vrai si l'email est parti ;
+// faux = on se rabat sur l'email Firebase classique (service non configuré ou en panne).
+async function cuMail(payload) {
+  const url = CU_CONFIG.mailerUrl; if (!url) return false;
+  try {
+    const ctl = new AbortController(); const t = setTimeout(() => ctl.abort(), 15000);
+    const r = await fetch(url, { method: 'POST', body: JSON.stringify(payload), signal: ctl.signal });   // text/plain : pas de pré-requête CORS
+    clearTimeout(t);
+    const d = await r.json();
+    if (d.ok) return true;
+    console.warn('email CourtUp', d.error);
+    if (/attends|Trop de demandes/i.test(d.error || '')) { toast(d.error, '⏳'); return true; }   // déjà parti récemment : pas de doublon Firebase
+  } catch (e) { console.warn('email CourtUp indisponible', e); }
+  return false;
+}
 async function sendVerify(user, silent) {
   if (Date.now() < verifyBlockedUntil) { if (!silent) $('#av-err').textContent = verifyMsg({ code: 'auth/too-many-requests' }); return; }
   const done = () => { lsSet('cu_verify_sent_' + user.uid, Date.now()); if (!silent) toast('Email envoyé à ' + user.email, '📧'); $('#av-err').textContent = ''; };
+  if (await cuMail({ type: 'verify', idToken: await user.getIdToken() })) return done();   // email CourtUp (design pro)
   try { await user.sendEmailVerification(verifySettings()); return done(); }
   catch (e) {
     // domaine du site pas autorisé dans Firebase : on envoie le lien sans adresse de retour (il marche quand même)
@@ -192,6 +210,7 @@ A.verifyLogout = async () => { clearTimeout(verifyPoll); await auth.signOut(); l
 A.forgotPassword = async () => {
   const email = await promptBox('Réinitialiser le mot de passe', { text: 'On t’envoie un lien par email.', placeholder: 'toi@exemple.fr', type: 'email', value: $('#auth-email').value.trim(), okText: 'Envoyer le lien', required: true });
   if (!email) return;
+  if (await cuMail({ type: 'reset', email })) return toast('Si un compte existe, un lien est parti à ' + email, '📧');
   try { await auth.sendPasswordResetEmail(email); toast('Lien envoyé à ' + email, '📧'); }
   catch (e) { toast(AUTH_ERRORS[e.code] || e.message, '⚠️', 'err'); }
 };
