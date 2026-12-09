@@ -181,6 +181,11 @@ service cloud.firestore {
     }
 
     // ── Anciennes collections (lecture seule) ──
+    // Réglages de l'app (hébergeur vidéo…) : lisibles par les membres, modifiables par les admins
+    match /config/{id} {
+      allow read: if signedIn();
+      allow write: if isAdmin();
+    }
     // Scores des matchs : saisis une seule fois par l'organisateur (id = id du match)
     match /matchResults/{id} {
       allow read: if signedIn();

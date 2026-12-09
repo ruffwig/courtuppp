@@ -73,6 +73,7 @@ async function adminDash(body) {
       <div class="adm-quick">
         <button class="btn btn-ball" data-act="adminBroadcast"><i class="fa-solid fa-bullhorn"></i> Annonce</button>
         <button class="btn btn-ghost" data-act="adminAddAdmin"><i class="fa-solid fa-user-shield"></i> Ajouter un admin</button>
+        <button class="btn btn-ghost" data-act="adminMedia"><i class="fa-solid fa-cloud-arrow-up"></i> Hébergement des vidéos</button>
         <button class="btn btn-ghost" data-act="adminGoTab" data-tab="ai"><i class="fa-solid fa-robot"></i> Assistant IA</button>
         <button class="btn btn-ghost" data-act="openRenamer"><i class="fa-solid fa-wand-magic-sparkles"></i> Renommer les terrains</button>
       </div>
@@ -81,6 +82,51 @@ async function adminDash(body) {
 }
 A.adminGoTab = el => A.adminTab($(`#admin-tabs [data-tab="${el.dataset.tab}"]`));
 
+/* Hébergement des vidéos : Firebase Storage exige le forfait Blaze depuis février 2026.
+   En attendant, on peut brancher Cloudinary (offre gratuite) avec un « upload preset » non signé. */
+A.adminMedia = async () => {
+  const cfg = await loadMediaCfg().then(c => c || {}).catch(() => ({}));
+  let probe = '…';
+  const sh = sheet({
+    title: 'Hébergement des vidéos',
+    body: `<div class="adm-note" id="am-state"><b>Firebase Storage</b> : vérification…</div>
+      <p style="color:var(--muted);font-size:14px;margin:12px 0">Les shorts, stories vidéo et sons importés ont besoin d'un hébergeur de fichiers.
+      La solution conseillée est de passer le projet Firebase au <b>forfait Blaze</b> (paiement à l'usage, avec la même part gratuite).
+      Sinon, tu peux brancher <b>Cloudinary</b> (offre gratuite, 25 crédits par mois) :</p>
+      <ol style="color:var(--muted);font-size:14px;padding-left:20px;display:flex;flex-direction:column;gap:4px;margin-bottom:14px">
+        <li>Crée un compte sur cloudinary.com</li>
+        <li>Settings → Upload → Add upload preset → Signing mode : <b>Unsigned</b></li>
+        <li>Copie ici le <i>Cloud name</i> et le nom du preset</li></ol>
+      <label class="field"><span>Cloud name</span><input id="am-cloud" value="${esc(cfg.cloud || '')}" autocomplete="off" placeholder="ex. dxyz123"></label>
+      <label class="field"><span>Upload preset (non signé)</span><input id="am-preset" value="${esc(cfg.preset || '')}" autocomplete="off" placeholder="ex. courtup_unsigned"></label>`,
+    foot: `<button class="btn btn-ghost" id="am-off">Désactiver</button><button class="btn btn-ball" id="am-save">Enregistrer</button>`
+  });
+  // test d'écriture minuscule dans Storage (supprimé aussitôt)
+  (async () => {
+    const st = $('#am-state', sh.el);
+    if (!storage) { st.innerHTML = '<b>Firebase Storage</b> : non initialisé'; return; }
+    try {
+      const ref = storage.ref(`stories/${S.uid}_probe_${Date.now()}.png`);
+      await ref.put(new Blob([new Uint8Array([137, 80, 78, 71])], { type: 'image/png' }), { contentType: 'image/png' });
+      ref.delete().catch(() => {});
+      st.innerHTML = '<b style="color:#30D158">Firebase Storage fonctionne</b> : les vidéos passent directement par Firebase.';
+    } catch (e) {
+      st.innerHTML = isBillingErr(e)
+        ? '<b style="color:#FF453A">Firebase Storage est désactivé</b> : le projet est sur le forfait gratuit Spark. Passe au forfait Blaze ou branche Cloudinary ci-dessous.'
+        : `<b style="color:#FF9F0A">Firebase Storage refuse l'envoi</b> : ${esc(e.code || e.message || '')}`;
+    }
+  })();
+  const save = async data => {
+    try { await db.collection('config').doc('media').set(data); MEDIA_CFG = data; storageDown = false; sh.close(); toast('Réglage enregistré', '☁️'); }
+    catch (e) { toastErr('Enregistrement impossible', e); }
+  };
+  $('#am-save', sh.el).addEventListener('click', () => {
+    const cloud = $('#am-cloud', sh.el).value.trim(), preset = $('#am-preset', sh.el).value.trim();
+    if (!/^[a-z0-9_-]{2,60}$/i.test(cloud) || !/^[a-z0-9_-]{2,80}$/i.test(preset)) return toast('Cloud name ou preset invalide', '⚠️', 'err');
+    save({ cloud, preset, updatedAt: TS() });
+  });
+  $('#am-off', sh.el).addEventListener('click', () => save({ cloud: '', preset: '', updatedAt: TS() }));
+};
 A.adminBroadcast = async () => {
   const sh = sheet({
     title: 'Annonce à tous les joueurs',

@@ -1,3 +1,20 @@
+# CourtUp v12
+
+**Nouveautés v12 — stories et shorts façon Instagram**
+- **Studio d'édition** avant publication, pour les stories comme pour les shorts :
+  - **Textes** : 5 polices (Classique, Fort, Néon, Machine, Élégant), 12 couleurs, 3 styles de fond, alignement ; toucher un texte pour le modifier.
+  - **Autocollants** : emoji, lieu (avec les terrains proches), heure, date, hashtag, mention, ta cote.
+  - **Gestes** : glisser pour déplacer, pincer pour agrandir et tourner, aimant au centre, glisser vers la poubelle pour supprimer.
+  - **Musique** : titres du moment et recherche dans tout le catalogue Apple Music (extraits officiels de 30 s, avec choix du passage de 15 s et 3 styles d'autocollant ; toucher l'autocollant ouvre le titre sur Apple Music), sons CourtUp, ou son importé.
+  - **Filtres** : 12 filtres (Paris, Lagos, Tokyo, Oslo, Lisbonne, New York, Miami, Berlin, Rio, Vintage, Glace), en glissant à gauche/droite sur l'image ou depuis la bande d'aperçus.
+  - **Dessin** : stylo, marqueur, néon, gomme, épaisseur, annulation.
+  - **Vidéo** : coupe avec vignettes (30 s pour une story, 3 min pour un short), son d'origine coupé ou non.
+  - Shorts : étape « Suivant » avec aperçu et description.
+- **Lecture** : filtres, textes, autocollants, dessin, coupe et musique sont rendus dans les stories et dans les shorts (la musique d'un short démarre dès qu'on active le son).
+- **Clavier** : la barre d'écriture reste collée au-dessus du clavier et l'app ne bouge plus (discussions, fenêtres, réponses aux stories, éditeur). La barre du bas se masque pendant la saisie.
+- **Shorts** : le type de vidéo est détecté même quand le téléphone ne le donne pas, la durée ne bloque plus l'envoi, et si l'envoi échoue l'app explique pourquoi.
+- **Hébergement des vidéos** : depuis le 3 février 2026, Firebase Storage exige le forfait Blaze. Admin → « Hébergement des vidéos » teste Storage et permet de brancher Cloudinary (offre gratuite) en attendant.
+
 # CourtUp v11.2
 
 **Nouveautés v11.2 — intro refaite, plus fluide et plus travaillée**

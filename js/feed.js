@@ -368,10 +368,12 @@ let shortsUnsub = null, shortsObs = null;
 function shortHTML(id, p) {
   const likes = p.likes || {}; const liked = !!likes[S.uid];
   const v = p.videoUrl || (mediaOf(p).find(m => m.type === 'video') || {}).url;
-  return `<video src="${esc(safeUrl(v))}" loop playsinline muted preload="metadata"></video>
+  const ed = p.edit && typeof p.edit === 'object' ? p.edit : null;
+  const vid = `<video src="${esc(safeUrl(v))}" loop playsinline muted preload="metadata"></video>`;
+  return `${ed ? `<div class="fx-stage fx-cover">${fxStageInner(ed, vid)}</div>` : vid}
     <div class="short-play"><i class="fa-solid fa-play"></i></div>
     <div class="short-seek" data-seek><i></i></div>
-    <div class="short-info"><div class="who" data-act="openProfile" data-id="${esc(p.authorId)}">${avatar(p.authorName, p.authorAvatar, p.authorId)} ${esc(p.authorName || 'Joueur')}</div><div>${linkify(p.text || '')}</div></div>
+    <div class="short-info"><div class="who" data-act="openProfile" data-id="${esc(p.authorId)}">${avatar(p.authorName, p.authorAvatar, p.authorId)} ${esc(p.authorName || 'Joueur')}</div><div>${linkify(p.text || '')}</div>${ed && ed.music ? `<div class="short-music"><span class="eq"><i></i><i></i><i></i></span><span>${esc(ed.music.title || '')}${ed.music.artist ? ' · ' + esc(ed.music.artist) : ''}</span></div>` : ''}</div>
     <div class="short-side">
       <button class="${liked ? 'liked' : ''}" data-act="like" data-id="${id}"><i class="fa-${liked ? 'solid' : 'regular'} fa-heart"></i><span>${Object.keys(likes).length || ''}</span></button>
       <button data-act="comments" data-id="${id}"><i class="fa-regular fa-comment"></i><span>${p.commentCount || ''}</span></button>
@@ -390,8 +392,16 @@ function loadShorts() {
   }), { root: el, threshold: .65 });
   subShorts(el);
   // barre de progression : avance en direct, et on peut la toucher/glisser pour se déplacer dans la vidéo
-  el.addEventListener('timeupdate', e => { const v = e.target; if (v.tagName !== 'VIDEO' || !v.duration) return; const b = v.parentNode.querySelector('.short-seek i'); if (b) b.style.width = (v.currentTime / v.duration * 100) + '%'; }, true);
-  const seek = e => { const bar = e.target.closest('[data-seek]'); if (!bar) return; const v = bar.parentNode.querySelector('video'); if (!v.duration) return; const r = bar.getBoundingClientRect(); const x = (e.touches ? e.touches[0].clientX : e.clientX) - r.left; v.currentTime = Math.max(0, Math.min(1, x / r.width)) * v.duration; bar.firstElementChild.style.width = (x / r.width * 100) + '%'; };
+  el.addEventListener('timeupdate', e => {
+    const v = e.target; if (v.tagName !== 'VIDEO' || !v.duration) return;
+    const n = v.closest('.short'), tr = shortTrim(n, v);
+    if (v.currentTime < tr.a - .3 || v.currentTime >= tr.b - .05) v.currentTime = tr.a;
+    const b = n.querySelector('.short-seek i'); if (b) b.style.width = Math.max(0, (v.currentTime - tr.a) / (tr.b - tr.a) * 100) + '%';
+  }, true);
+  // musique et son : on suit la lecture de chaque short
+  el.addEventListener('play', e => { if (e.target.tagName === 'VIDEO') shortSound(e.target.closest('.short')); }, true);
+  el.addEventListener('pause', e => { if (e.target.tagName === 'VIDEO') shortSound(e.target.closest('.short')); }, true);
+  const seek = e => { const bar = e.target.closest('[data-seek]'); if (!bar) return; const v = bar.parentNode.querySelector('video'); if (!v.duration) return; const r = bar.getBoundingClientRect(); const x = (e.touches ? e.touches[0].clientX : e.clientX) - r.left; const tr = shortTrim(bar.parentNode, v); v.currentTime = tr.a + Math.max(0, Math.min(1, x / r.width)) * (tr.b - tr.a); bar.firstElementChild.style.width = (x / r.width * 100) + '%'; };
   let seeking = false;
   el.addEventListener('pointerdown', e => { if (e.target.closest('[data-seek]')) { seeking = true; e.target.closest('[data-seek]').classList.add('drag'); seek(e); } });
   el.addEventListener('pointermove', e => { if (seeking) seek(e); });
@@ -400,7 +410,7 @@ function loadShorts() {
     if (e.target.closest('button,[data-act],[data-seek]')) return;
     const s = e.target.closest('.short'); if (!s) return;
     const v = s.querySelector('video');
-    if (v.muted) { v.muted = false; v.play(); s.classList.remove('paused'); return; }
+    if (!shortsSoundOn) { shortsSoundOn = true; $$('.short', el).forEach(shortSound); v.play().catch(() => {}); s.classList.remove('paused'); return; }
     if (v.paused) { v.play(); s.classList.remove('paused'); } else { v.pause(); s.classList.add('paused'); }
   });
   S.unsubs.push(() => shortsUnsub && shortsUnsub());
@@ -436,7 +446,22 @@ function subShorts(el) {
     }
   }, err => { el.innerHTML = `<div class="empty" style="color:#fff"><b style="color:#fff">Shorts indisponibles</b>${esc(err.message)}</div>`; });
 }
-function pauseShorts() { $$('#shorts video').forEach(v => v.pause()); }
+/* son des shorts : coupé tant qu'on n'a pas touché l'écran (règle des navigateurs), puis musique + son d'origine */
+let shortsSoundOn = false;
+function shortTrim(n, v) {
+  const ed = n && (postCache[n.dataset.id] || {}).edit, t = ed && ed.trim;
+  const a = t ? fxNum(t.a, 0, 3600, 0) : 0, b = t && t.b > a ? Math.min(t.b, v.duration || t.b) : (v.duration || 1);
+  return { a, b: Math.max(b, a + .5) };
+}
+function shortSound(n) {
+  if (!n) return;
+  const v = n.querySelector('video'), ed = (postCache[n.dataset.id] || {}).edit;
+  v.muted = !shortsSoundOn || !!(ed && ed.mute);
+  const want = shortsSoundOn && !v.paused && S.view === 'shorts' && ed && ed.music;
+  if (want && !n._mus) { n._mus = 'wait'; fxPlayMusic(ed.music, .8).then(h => { if (n._mus === 'wait' && !v.paused && shortsSoundOn) n._mus = h; else h && h.stop(); if (n._mus === 'wait') n._mus = null; }); }
+  if (!want && n._mus) { if (n._mus !== 'wait') n._mus.stop(); n._mus = null; }
+}
+function pauseShorts() { $$('#shorts video').forEach(v => v.pause()); $$('#shorts .short').forEach(shortSound); }
 function playVisibleShort() {
   const el = $('#shorts'); const r = el.getBoundingClientRect();
   $$('.short', el).forEach(s => { const b = s.getBoundingClientRect(); if (Math.abs(b.top - r.top) < 50) s.querySelector('video').play().catch(() => {}); });
@@ -446,27 +471,8 @@ A.newShort = async () => {
   if (!requireAccount('publier un short')) return;
   const [f] = await pickFile('video/*'); if (!f) return;
   if (f.size > SHORT_MAX_MB * 1024 * 1024) return toast(`Vidéo trop lourde (${SHORT_MAX_MB} Mo max)`, '⚠️', 'err');
-  const dur = await videoDuration(f);
-  if (dur > SHORT_MAX_S + 1) return toast(`Un short dure ${SHORT_MAX_S / 60} minutes maximum`, '⏱️', 'err');
-  const url = URL.createObjectURL(f);
-  const sh = sheet({
-    title: 'Nouveau short',
-    body: `<video src="${url}" controls playsinline style="width:100%;max-height:46vh;border-radius:18px;background:#000;margin-bottom:12px"></video>
-      <label class="field"><span>Description</span><textarea id="sh-text" maxlength="300" placeholder="Crossover du jour #streetball"></textarea></label>
-      <div class="progress"><i id="sh-prog"></i></div>`,
-    foot: `<button class="btn btn-ball" id="sh-send">Publier le short</button>`
-  });
-  $('#sh-send', sh.el).addEventListener('click', async e => {
-    const text = $('#sh-text', sh.el).value.trim();
-    if (isOffensive(text)) return toast('La description contient un mot interdit', '🤖', 'err');
-    btnBusy(e.currentTarget, true, 'Envoi…');
-    try {
-      const m = await uploadMedia(f, 'shorts', r => $('#sh-prog', sh.el).style.width = Math.round(r * 100) + '%');
-      const ref = await db.collection('feed').add({ authorId: S.uid, authorName: S.name, authorAvatar: S.avatar || '', text, type: 'short', videoUrl: m.url, media: [m], likes: {}, commentCount: 0, createdAt: TS() });
-      notifyFollowers('short', { postId: ref.id, preview: text.slice(0, 80) });
-      sh.close(); toast('Short publié', '🎬'); addXP(15, 'Short'); track('post');
-    } catch (err) { btnBusy(e.currentTarget, false); toastErr("L'envoi du short a échoué", err); }
-  });
+  try { await need('studio'); } catch (e) { return toastErr('Éditeur indisponible', e); }
+  openStudio({ mode: 'short', file: f });
 };
 
 /* ───────── Stories ───────── */
@@ -503,119 +509,33 @@ function renderStories() {
   });
   el.innerHTML = html;
 }
-const STORY_BGS = ['linear-gradient(135deg,#FF6B1A,#FF4D5E)', 'linear-gradient(135deg,#3D7BFF,#7A5CFF)', 'linear-gradient(135deg,#2FD18B,#14B8C4)', 'linear-gradient(135deg,#1B2230,#3D7BFF)', 'linear-gradient(135deg,#FF4D8D,#FFD23F)', 'linear-gradient(135deg,#0B0B0B,#3a3a3a)'];
 A.newStory = () => {
   if (!requireAccount('publier une story')) return;
   const sh = sheet({
-    title: 'Nouvelle story', body: `<p style="color:var(--muted);margin-bottom:14px">Visible 24 heures par toute la communauté. Ajoute une musique à l'étape suivante.</p>
+    title: 'Nouvelle story', body: `<p style="color:var(--muted);margin-bottom:14px">Visible 24 heures. Ajoute ensuite textes, autocollants, musique, filtres et dessins.</p>
       <div class="menu-list">
-        <button class="menu-item" data-k="media"><span class="mi" style="background:var(--ball)"><i class="fa-solid fa-camera"></i></span><div>Photo ou vidéo<small>Vidéo de 30 s maximum</small></div></button>
+        <button class="menu-item" data-k="media"><span class="mi" style="background:var(--ball)"><i class="fa-solid fa-images"></i></span><div>Photo ou vidéo<small>La vidéo peut être coupée à 30 s dans l'éditeur</small></div></button>
         <button class="menu-item" data-k="text"><span class="mi" style="background:var(--court)"><i class="fa-solid fa-font"></i></span><div>Texte<small>Un message sur fond coloré</small></div></button>
       </div>`
   });
   sh.body.addEventListener('click', async e => {
     const k = e.target.closest('[data-k]'); if (!k) return;
     sh.close();
-    if (k.dataset.k === 'text') return storyComposer({ type: 'text' });
+    const ready = need('studio').then(() => true, er => { toastErr('Éditeur indisponible', er); return false; });
+    if (k.dataset.k === 'text') { if (await ready) openStudio({ mode: 'story' }); return; }
     const [f] = await pickFile('image/*,video/*'); if (!f) return;
-    const isVid = f.type.startsWith('video');
-    if (isVid && (await videoDuration(f)) > 31) return toast('Vidéo de 30 secondes maximum', '⏱️', 'err');
-    storyComposer({ type: isVid ? 'video' : 'image', file: f });
+    if (f.size > 120 * 1024 * 1024) return toast('Fichier trop lourd (120 Mo max)', '⚠️', 'err');
+    if (await ready) openStudio({ mode: 'story', file: f });
   });
 };
-/** Composition d'une story : aperçu, texte, et musique (instrumentale CourtUp ou son importé) */
-async function storyComposer(st) {
-  try { await need('beats'); } catch (e) { return toastErr('Chargement impossible', e); }
-  st.bg = STORY_BGS[0]; st.music = null;
-  const local = st.file ? URL.createObjectURL(st.file) : '';
-  let player = null, audioFile = null, audioDur = 0;
-  const stopPreview = () => { if (player) { player.stop(); player = null; } };
-  const sh = sheet({
-    title: 'Ta story', full: true, onClose: stopPreview,
-    body: `<div class="sc-wrap">
-        <div class="sc-prev" id="sc-prev">${st.type === 'video' ? `<video src="${local}" autoplay muted loop playsinline></video>` : st.type === 'image' ? `<img src="${local}" alt="">` : `<div class="sv-text" id="sc-text-prev"></div>`}
-          <div class="sc-sticker hidden" id="sc-sticker"></div></div>
-        <div class="sc-side">
-          ${st.type === 'text' ? `<label class="field"><span>Ton message</span><textarea id="sc-text" maxlength="150" placeholder="Run ce soir 19h au City Stade !"></textarea></label>
-            <div class="sc-bgs">${STORY_BGS.map((b, i) => `<button data-bg="${i}" style="background:${b}" aria-label="Fond ${i + 1}" class="${i ? '' : 'on'}"></button>`).join('')}</div>` : ''}
-          <div class="set-title" style="padding:8px 2px">🎵 Musique</div>
-          <div class="sc-music" id="sc-music">
-            <button class="sc-beat on" data-m="none"><i class="fa-solid fa-volume-xmark"></i><b>Sans musique</b></button>
-            ${BEATS.map(b => `<button class="sc-beat" data-m="beat" data-id="${b.id}" style="--c:${b.color}"><i class="fa-solid fa-music"></i><b>${esc(b.title)}</b><small>${esc(b.mood)}</small></button>`).join('')}
-            <button class="sc-beat" data-m="file"><i class="fa-solid fa-file-audio"></i><b>Importer un son</b><small>MP3, M4A… 15 Mo max</small></button>
-          </div>
-          <div class="hidden" id="sc-file-opts">
-            <label class="field"><span>Titre affiché</span><input id="sc-ftitle" maxlength="60"></label>
-            <label class="field"><span>Début de l'extrait (15 s) : <b id="sc-start-l">0:00</b></span><input type="range" id="sc-start" min="0" max="0" value="0" step="1"></label>
-            <p style="font-size:12px;color:var(--faint);margin-top:-4px">Utilise un son que tu as le droit de partager.</p>
-          </div>
-          <div class="progress hidden" id="sc-prog" style="margin-top:10px"><i></i></div>
-        </div></div>`,
-    foot: `<button class="btn btn-ball" id="sc-send"><i class="fa-solid fa-paper-plane"></i> Publier la story</button>`
-  });
-  const $s = q => $(q, sh.el);
-  const drawText = () => { const t = $s('#sc-text-prev'); if (t) { t.style.background = st.bg; t.textContent = ($s('#sc-text') || {}).value || 'Ton message'; } };
-  drawText();
-  const sticker = () => {
-    const el = $s('#sc-sticker');
-    el.classList.toggle('hidden', !st.music);
-    if (st.music) el.innerHTML = `<span class="eq"><i></i><i></i><i></i></span> ${esc(st.music.title)}`;
-  };
-  const fmt = s => Math.floor(s / 60) + ':' + String(Math.floor(s % 60)).padStart(2, '0');
-  const previewFile = () => { stopPreview(); if (st.music && st.music.kind === 'file') player = playStoryMusic({ ...st.music, url: st.music.localUrl }); };
-  if ($s('#sc-text')) $s('#sc-text').addEventListener('input', drawText);
-  sh.body.addEventListener('click', async e => {
-    const bg = e.target.closest('[data-bg]');
-    if (bg) { st.bg = STORY_BGS[+bg.dataset.bg]; $$('[data-bg]', sh.el).forEach(x => x.classList.toggle('on', x === bg)); drawText(); return; }
-    const m = e.target.closest('[data-m]'); if (!m) return;
-    stopPreview();
-    if (m.dataset.m === 'none') { st.music = null; }
-    if (m.dataset.m === 'beat') { const b = BEATS.find(x => x.id === m.dataset.id); st.music = { kind: 'beat', id: b.id, title: b.title + ' · CourtUp Beats' }; player = playBeat(b.id); }
-    if (m.dataset.m === 'file') {
-      const [f] = await pickFile('audio/*'); if (!f) return;
-      if (f.size > 15 * 1024 * 1024) return toast('Son trop lourd (15 Mo max)', '⚠️', 'err');
-      audioFile = f;
-      const url = URL.createObjectURL(f);
-      audioDur = await new Promise(r => { const a = new Audio(); a.preload = 'metadata'; a.onloadedmetadata = () => r(a.duration || 0); a.onerror = () => r(0); a.src = url; });
-      const title = f.name.replace(/\.[^.]+$/, '').replace(/[_-]+/g, ' ').slice(0, 60);
-      st.music = { kind: 'file', title, start: 0, len: 15, localUrl: url };
-      $s('#sc-ftitle').value = title;
-      const r = $s('#sc-start'); r.max = Math.max(0, Math.floor(audioDur - 15)); r.value = 0; $s('#sc-start-l').textContent = '0:00';
-      previewFile();
-    }
-    $$('.sc-beat', sh.el).forEach(x => x.classList.toggle('on', x === m));
-    $s('#sc-file-opts').classList.toggle('hidden', !(st.music && st.music.kind === 'file'));
-    sticker();
-  });
-  $s('#sc-start').addEventListener('input', e => { if (!st.music) return; st.music.start = +e.target.value; $s('#sc-start-l').textContent = fmt(st.music.start); });
-  $s('#sc-start').addEventListener('change', previewFile);
-  $s('#sc-ftitle').addEventListener('input', e => { if (st.music) { st.music.title = e.target.value.trim() || 'Son original'; sticker(); } });
-  $s('#sc-send').addEventListener('click', async e => {
-    const btn = e.currentTarget;
-    const text = st.type === 'text' ? $s('#sc-text').value.trim() : '';
-    if (st.type === 'text' && !text) return toast('Écris ton message', '✏️');
-    if (isOffensive(text) || (st.music && isOffensive(st.music.title))) return toast('Ta story contient un mot interdit', '🤖', 'err');
-    btnBusy(btn, true, 'Envoi…'); stopPreview();
-    const prog = $s('#sc-prog'); const setP = (base, span) => r => { prog.classList.remove('hidden'); prog.firstElementChild.style.width = Math.round((base + r * span) * 100) + '%'; };
-    try {
-      const data = st.type === 'text' ? { type: 'text', text: text.slice(0, 150), bg: st.bg } : {};
-      if (st.file) { const m = await uploadMedia(st.file, 'stories', setP(0, audioFile ? .7 : 1)); Object.assign(data, { type: m.type, imageUrl: m.url, videoUrl: m.type === 'video' ? m.url : null }); }
-      if (st.music && st.music.kind === 'beat') data.music = { kind: 'beat', id: st.music.id, title: st.music.title };
-      if (st.music && st.music.kind === 'file' && audioFile) {
-        const a = await uploadMedia(audioFile, 'music', setP(st.file ? .7 : 0, st.file ? .3 : 1));
-        data.music = { kind: 'file', url: a.url, title: st.music.title, start: st.music.start || 0, len: 15 };
-      }
-      await saveStory(data); sh.close();
-    } catch (err) { btnBusy(btn, false); toastErr("L'envoi a échoué", err); }
-  });
-}
 async function saveStory(data) {
   const exp = new Date(Date.now() + 24 * 3600 * 1000);
   try {
     await db.collection('stories').add({ authorId: S.uid, authorName: S.name, authorAvatar: S.avatar || '', createdAt: TS(), expiresAt: exp, likes: 0, ...data });
     toast('Story publiée pour 24 h', '📸'); addXP(3);
     notifyFollowers('story', { preview: data.music ? '🎵 ' + data.music.title : '' });
-  } catch (e) { toastErr('Story non publiée', e); }
+    return true;
+  } catch (e) { toastErr('Story non publiée', e); return false; }
 }
 A.viewStory = el => {
   const g = storyGroups.find(x => x[0].authorId === el.dataset.author); if (!g) return;
@@ -640,7 +560,10 @@ function openStoryViewer(list, idx = 0) {
     const seen = lsGet('cu_seen_stories_' + S.uid, {}); seen[s.id] = 1; lsSet('cu_seen_stories_' + S.uid, seen);
     const mine = s.authorId === S.uid;
     const url = safeUrl(s.videoUrl || s.imageUrl);
-    const content = s.type === 'video' && url ? `<video src="${esc(url)}" autoplay playsinline></video>`
+    const ed = s.edit && typeof s.edit === 'object' ? s.edit : null;
+    const raw = s.type === 'video' && url ? `<video src="${esc(url)}" autoplay playsinline></video>` : s.type === 'image' && url ? `<img src="${esc(url)}" alt="">` : '';
+    const content = ed ? `<div class="fx-stage fx-cover">${fxStageInner(ed, raw)}</div>`
+      : s.type === 'video' && url ? `<video src="${esc(url)}" autoplay playsinline></video>`
       : s.type === 'image' && url ? `<img src="${esc(url)}" alt="">`
       : `<div class="sv-text" style="background:${/^linear-gradient\([#,\w\s.%()-]+\)$/.test(s.bg || '') ? s.bg : 'var(--court)'}">${esc(s.text || '')}</div>`;
     el.innerHTML = `<div class="sv-bars">${list.map((_, k) => `<i class="${k < i ? 'done' : ''}"><b></b></i>`).join('')}</div>
@@ -648,18 +571,20 @@ function openStoryViewer(list, idx = 0) {
         ${mine || S.isAdmin ? `<button class="icon-btn" style="color:#fff" data-sv="del" aria-label="Supprimer"><i class="fa-solid fa-trash"></i></button>` : `<button class="icon-btn" style="color:#fff" data-sv="report" aria-label="Signaler"><i class="fa-solid fa-flag"></i></button>`}
         <button class="icon-btn" style="color:#fff" data-sv="close" aria-label="Fermer"><i class="fa-solid fa-xmark"></i></button></div>
       <div class="sv-body"><div class="sv-tap l" data-sv="prev"></div><div class="sv-tap r" data-sv="next"></div>${content}
-        ${s.music && s.music.title ? `<div class="sc-sticker sv-music"><span class="eq"><i></i><i></i><i></i></span> ${esc(s.music.title)}</div>` : ''}</div>
+        ${s.music && s.music.title && !ed ? `<div class="sc-sticker sv-music"><span class="eq"><i></i><i></i><i></i></span> ${esc(s.music.title)}</div>` : ''}</div>
       ${mine || S.isGuest ? '<div style="height:20px"></div>' : `<div class="sv-foot"><input id="sv-reply" placeholder="Répondre à ${esc(s.authorName || '')}…" maxlength="300"><button data-sv="reply" aria-label="Envoyer"><i class="fa-solid fa-paper-plane"></i></button></div>`}`;
     const bar = el.querySelectorAll('.sv-bars i b')[i];
     const vid = el.querySelector('video');
-    const dur = vid ? 30000 : s.music ? 15000 : 5500;
-    if (s.music) { const my = idx; need('beats').then(() => { if (idx === my && !closed && !music) music = playStoryMusic(s.music); }).catch(() => {}); if (vid) vid.volume = .25; }
+    const tLen = vid && ed ? fxVideo(vid, ed, { loop: false, onEnd: () => show(idx + 1) }) : 0;
+    const mus = ed && ed.music ? ed.music : s.music;
+    const dur = vid ? 30000 : mus ? 15000 : 5500;
+    if (mus) { const my = idx; fxPlayMusic(mus).then(h => { if (idx === my && !closed && !music) music = h; else h && h.stop(); }); if (vid && !(ed && ed.mute)) vid.volume = .25; }
     const run = ms => {
       startAt = Date.now(); remaining = ms;
       bar.style.transition = `width ${ms}ms linear`; requestAnimationFrame(() => bar.style.width = '100%');
       timer = setTimeout(() => show(idx + 1), ms);
     };
-    if (vid) { vid.onloadedmetadata = () => { clearTimeout(timer); bar.style.transition = 'none'; bar.style.width = '0'; requestAnimationFrame(() => run(Math.min(vid.duration * 1000, 30000))); }; vid.onerror = () => show(idx + 1); }
+    if (vid) { const go = () => { clearTimeout(timer); bar.style.transition = 'none'; bar.style.width = '0'; requestAnimationFrame(() => run(Math.min((tLen || vid.duration) * 1000, 30000))); }; vid.readyState >= 1 ? setTimeout(go) : vid.addEventListener('loadedmetadata', go, { once: true }); vid.onerror = () => show(idx + 1); }
     run(dur);
     const reply = el.querySelector('#sv-reply');
     if (reply) {

@@ -103,9 +103,9 @@ function toast(msg, ico = '✅', kind = '') {
   el.innerHTML = `<span class="ti">${ico}</span><span>${esc(msg)}</span>`;
   c.appendChild(el);
   while (c.children.length > 3) c.firstChild.remove();
-  setTimeout(() => { el.classList.add('out'); setTimeout(() => el.remove(), 320); }, kind === 'err' ? 4200 : 2600);
+  setTimeout(() => { el.classList.add('out'); setTimeout(() => el.remove(), 320); }, Math.max(kind === 'err' ? 4200 : 2600, String(msg).length * 55));
 }
-const toastErr = (msg, e) => { if (e) console.warn(msg, e); toast(e && /permission/i.test(e.message || e.code || '') ? msg + ' (droits Firebase insuffisants)' : msg, '⚠️', 'err'); };
+const toastErr = (msg, e) => { if (e) console.warn(msg, e); if (e && (e.code === 'cu/storage-off' || /^Hébergeur vidéo/.test(e.message || ''))) return toast(e.message, '⚠️', 'err'); toast(e && /permission/i.test(e.message || e.code || '') ? msg + ' (droits Firebase insuffisants)' : msg, '⚠️', 'err'); };
 
 /* ───────── Calques (sheets, dialogues) + bouton retour ───────── */
 const layerStack = [];
@@ -496,26 +496,55 @@ const blobToDataURL = b => new Promise(r => { const f = new FileReader(); f.onlo
 
 /** Envoie un fichier sur Firebase Storage. Les images sont compressées.
  *  Si Storage échoue et que c'est une image, on retombe sur une data-URL légère. */
-async function uploadMedia(file, folder, onProgress) {
-  const isImg = file.type.startsWith('image/');
-  const isVid = file.type.startsWith('video/');
-  const isAud = file.type.startsWith('audio/');
+/* Envoi d'un média : Firebase Storage, sinon hébergeur vidéo configuré par l'admin (Cloudinary, gratuit),
+   sinon photo compressée gardée directement dans la base. Les vidéos ont forcément besoin d'un hébergeur. */
+const MIME_BY_EXT = { mp4: 'video/mp4', m4v: 'video/mp4', mov: 'video/quicktime', webm: 'video/webm', '3gp': 'video/3gpp', mkv: 'video/x-matroska', jpg: 'image/jpeg', jpeg: 'image/jpeg', png: 'image/png', gif: 'image/gif', webp: 'image/webp', heic: 'image/heic', mp3: 'audio/mpeg', m4a: 'audio/mp4', aac: 'audio/aac', wav: 'audio/wav', ogg: 'audio/ogg' };
+const mimeOf = f => f.type || MIME_BY_EXT[((f.name || '').split('.').pop() || '').toLowerCase()] || '';
+let MEDIA_CFG = null, storageDown = false;
+function loadMediaCfg() { return MEDIA_CFG ? Promise.resolve(MEDIA_CFG) : db.collection('config').doc('media').get().then(d => (MEDIA_CFG = d.exists ? d.data() : {})).catch(() => (MEDIA_CFG = {})); }
+const STORAGE_OFF = "L'envoi de vidéos est désactivé : le projet Firebase est sur le forfait gratuit, qui ne permet plus le stockage de fichiers. L'administrateur doit passer Firebase au forfait Blaze ou configurer un hébergeur vidéo (Admin → Hébergement des vidéos).";
+const isBillingErr = e => /402|billing|blaze|spark|pricing|no longer supports|project.*not.*found|storage\/unknown|storage\/project|storage\/bucket/i.test(String((e && e.code) || '') + ' ' + String((e && e.message) || '') + ' ' + String((e && e.customData && e.customData.serverResponse) || ''));
+function cloudUpload(blob, kind, onProgress) {
+  return new Promise((res, rej) => {
+    const fd = new FormData(); fd.append('file', blob); fd.append('upload_preset', MEDIA_CFG.preset); fd.append('folder', 'courtup');
+    const x = new XMLHttpRequest();
+    x.open('POST', `https://api.cloudinary.com/v1_1/${encodeURIComponent(MEDIA_CFG.cloud)}/${kind === 'image' ? 'image' : 'video'}/upload`);
+    x.upload.onprogress = ev => ev.lengthComputable && onProgress && onProgress(ev.loaded / ev.total);
+    x.onload = () => { try { const j = JSON.parse(x.responseText); if (x.status < 300 && j.secure_url) res(j.secure_url); else rej(new Error('Hébergeur vidéo : ' + ((j.error && j.error.message) || x.status))); } catch (e) { rej(e); } };
+    x.onerror = () => rej(new Error('Hébergeur vidéo injoignable'));
+    x.send(fd);
+  });
+}
+async function uploadMedia(file, folder, onProgress, opts = {}) {
+  const type = mimeOf(file);
+  const isImg = type.startsWith('image/');
+  const isVid = type.startsWith('video/') || (!type && folder === 'shorts');
+  const isAud = type.startsWith('audio/');
+  const kind = isVid ? 'video' : isAud ? 'audio' : 'image';
   let blob = file;
-  if (isImg && file.type !== 'image/gif') blob = await compressImage(file, folder === 'avatars' ? 400 : 1600, folder === 'avatars' ? .85 : .82);
-  if (storage) {
+  if (isImg && type !== 'image/gif' && !opts.keepPng) blob = await compressImage(file, folder === 'avatars' ? 400 : 1600, folder === 'avatars' ? .85 : .82);
+  let lastErr = null;
+  if (storage && !storageDown) {
     try {
-      const ext = isVid || isAud ? ((file.name.split('.').pop() || (isVid ? 'mp4' : 'mp3')).toLowerCase().replace(/[^a-z0-9]/g, '').slice(0, 5)) : 'jpg';
+      const ext = isVid || isAud ? ((file.name.split('.').pop() || (isVid ? 'mp4' : 'mp3')).toLowerCase().replace(/[^a-z0-9]/g, '').slice(0, 5) || 'mp4') : opts.keepPng ? 'png' : 'jpg';
       const ref = storage.ref(`${folder}/${S.uid}_${Date.now()}_${Math.random().toString(36).slice(2, 7)}.${ext}`);
-      const task = ref.put(blob, { contentType: isVid || isAud ? file.type : 'image/jpeg' });
+      const task = ref.put(blob, { contentType: isVid ? (type || 'video/mp4') : isAud ? type : opts.keepPng ? 'image/png' : 'image/jpeg' });
       await new Promise((res, rej) => task.on('state_changed', s => onProgress && onProgress(s.bytesTransferred / s.totalBytes), rej, res));
-      return { url: await task.snapshot.ref.getDownloadURL(), type: isVid ? 'video' : isAud ? 'audio' : 'image' };
+      return { url: await task.snapshot.ref.getDownloadURL(), type: kind };
     } catch (e) {
-      console.warn('Upload Storage échoué', e);
-      if (!isImg) throw e;
+      console.warn('Upload Storage échoué', e); lastErr = e;
+      if (isBillingErr(e)) storageDown = true;
     }
   }
-  const small = await compressImage(file, folder === 'avatars' ? 256 : 900, .7);
-  return { url: await blobToDataURL(small), type: 'image' };
+  await loadMediaCfg();
+  if (MEDIA_CFG && MEDIA_CFG.cloud && MEDIA_CFG.preset) return { url: await cloudUpload(blob, kind, onProgress), type: kind };
+  if (isImg) {
+    if (opts.keepPng) { const d = await blobToDataURL(blob); if (d.length < 700000) return { url: d, type: 'image' }; }
+    const small = await compressImage(file, folder === 'avatars' ? 256 : 900, .7);
+    return { url: await blobToDataURL(small), type: 'image' };
+  }
+  if (storageDown || isBillingErr(lastErr) || !storage) { const er = new Error(STORAGE_OFF); er.code = 'cu/storage-off'; throw er; }
+  throw lastErr || new Error('Envoi impossible');
 }
 function pickFile(accept, multiple = false) {
   return new Promise(resolve => {
@@ -530,6 +559,8 @@ function videoDuration(file) {
     const v = document.createElement('video'); v.preload = 'metadata';
     v.onloadedmetadata = () => { r(v.duration); URL.revokeObjectURL(v.src); };
     v.onerror = () => r(0);
+    setTimeout(() => r(0), 4000);
+    v.muted = true; v.playsInline = true;
     v.src = URL.createObjectURL(file);
   });
 }

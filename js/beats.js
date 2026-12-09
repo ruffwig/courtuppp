@@ -129,8 +129,8 @@ function playBeat(id, volume = .8) {
 function playStoryMusic(m, volume = .85) {
   if (!m) return null;
   if (m.kind === 'beat') return playBeat(m.id, volume);
-  if (m.kind === 'file' && safeUrl(m.url)) {
-    const a = new Audio(m.url); a.crossOrigin = 'anonymous'; a.volume = volume;
+  if ((m.kind === 'file' || m.kind === 'itunes') && safeUrl(m.url)) {
+    const a = new Audio(m.url); a.volume = volume; a.preload = 'auto';
     const start = +m.start || 0, len = +m.len || 15;
     a.currentTime = start;
     const loop = () => { if (a.currentTime > start + len) a.currentTime = start; };
