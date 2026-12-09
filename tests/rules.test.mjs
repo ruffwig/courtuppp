@@ -28,6 +28,7 @@ before(async () => {
     await setDoc(doc(d, 'private', 'alice'), { email: 'alice@exemple.fr' });
     await setDoc(doc(d, 'userStats', 'eve'), { xp: 100 });
     await setDoc(doc(d, 'matches', 'm1'), { creatorId: 'alice', title: 'Run', playerIds: ['alice', 'bob'], playerNames: ['alice', 'bob'], waitIds: ['carl'], waitNames: ['carl'], max: 10, when: later(-2) });
+    await setDoc(doc(d, 'matches', 'm2'), { creatorId: 'alice', title: 'Vieux match', playerIds: ['alice', 'bob', 'carl'], playerNames: ['alice', 'bob'], waitIds: [], waitNames: [], max: 10 });
     await setDoc(doc(d, 'feed', 'p1'), { authorId: 'alice', text: 'salut', likes: {}, commentCount: 0, votes: {}, totalVotes: 0 });
     await setDoc(doc(d, 'terrains', 't1'), { name: 'Terrain', lat: 43.6, lng: 3.8, photos: [URL_OK], ratings: {}, imageUrl: URL_OK });
     await setDoc(doc(d, 'teams', 'T1'), { name: 'Les As', tag: 'AS', color: '#FF6A00', open: false, ownerId: 'alice', memberIds: ['alice', 'bob'], memberNames: ['alice', 'bob'] });
@@ -76,6 +77,9 @@ test('OK : story de 24 h', () => assertSucceeds(addDoc(collection(db('eve'), 'st
 test('ATTAQUE : virer tous les joueurs d\'un match', () => assertFails(updateDoc(doc(db('eve'), 'matches', 'm1'), { playerIds: ['eve'], playerNames: ['eve'] })));
 test('ATTAQUE : inscrire quelqu\'un d\'autre à un match', () => assertFails(updateDoc(doc(db('eve'), 'matches', 'm1'), { playerIds: ['alice', 'bob', 'eve', 'carl'], playerNames: ['alice', 'bob', 'eve', 'carl'] })));
 test('OK : rejoindre un match', () => assertSucceeds(updateDoc(doc(db('carl'), 'matches', 'm1'), { playerIds: ['alice', 'bob', 'carl'], playerNames: ['alice', 'bob', 'carl'], waitIds: [], waitNames: [] })));
+test('OK : liste d\'attente sur un ancien match aux listes désynchronisées', () => assertSucceeds(updateDoc(doc(db('eve'), 'matches', 'm2'), { waitIds: arrayUnion('eve'), waitNames: arrayUnion('eve') })));
+test('OK : couper les notifications d\'un match', () => assertSucceeds(updateDoc(doc(db('eve'), 'matches', 'm2'), { mutedBy: arrayUnion('eve') })));
+test('ATTAQUE : message « CourtUp » dans le chat d\'un terrain', () => assertFails(addDoc(collection(db('eve'), 'courtChats', 'court_t1', 'messages'), { from: 'courtup_bot_v1', isBot: true, fromName: 'CourtUp Bot', text: 'Bienvenue' })));
 test('ATTAQUE : modifier le titre d\'un match des autres', () => assertFails(updateDoc(doc(db('eve'), 'matches', 'm1'), { title: 'Annulé' })));
 test('ATTAQUE : saisir le score d\'un match qu\'on n\'organise pas', () => assertFails(setDoc(doc(db('eve'), 'matchResults', 'm1'), { matchId: 'm1', by: 'eve', scoreA: 21, scoreB: 0, players: ['eve'], teamA: ['eve'], teamB: ['bob'] })));
 test('ATTAQUE : score avec un joueur absent du match (gonfler sa cote)', () => assertFails(setDoc(doc(db('alice'), 'matchResults', 'm1'), { matchId: 'm1', by: 'alice', scoreA: 21, scoreB: 0, players: ['alice', 'eve'], teamA: ['alice'], teamB: ['eve'] })));

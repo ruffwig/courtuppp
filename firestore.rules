@@ -145,7 +145,7 @@ service cloud.firestore {
       allow update: if isAdmin() || (signedIn() && resource.data.creatorId == me())
         || (active() && onlyChanged(['playerIds', 'playerNames', 'waitIds', 'waitNames'])
             && request.resource.data.get('playerIds', []).size() <= resource.data.get('max', 30)
-            && request.resource.data.get('playerIds', []).size() == request.resource.data.get('playerNames', []).size()
+            && (!changed().hasAny(['playerIds']) || request.resource.data.get('playerIds', []).size() == request.resource.data.get('playerNames', []).size())
             && request.resource.data.get('waitIds', []).size() <= 30
             && (
               (listDiffOnly('playerIds', [me()]) && listDiffOnly('waitIds', [me()]))

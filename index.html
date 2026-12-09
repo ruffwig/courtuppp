@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <!-- Politique de sécurité : seuls les scripts de CourtUp et de ses services connus peuvent s'exécuter (anti-injection) -->
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' https://www.gstatic.com https://cdnjs.cloudflare.com https://unpkg.com https://cdn.jsdelivr.net https://itunes.apple.com https://apis.google.com 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com https://cdnjs.cloudflare.com https://unpkg.com; font-src 'self' data: https://fonts.gstatic.com https://cdnjs.cloudflare.com; img-src 'self' data: blob: https:; media-src 'self' data: blob: https:; connect-src 'self' https: wss: data: blob:; worker-src 'self' blob:; frame-src https://court-social.firebaseapp.com https://*.firebaseapp.com https://accounts.google.com https://appleid.apple.com https://www.google.com; object-src 'none'; base-uri 'self'; form-action 'self'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' https://www.gstatic.com https://cdnjs.cloudflare.com https://unpkg.com https://cdn.jsdelivr.net https://itunes.apple.com https://apis.google.com 'unsafe-eval' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com https://cdnjs.cloudflare.com https://unpkg.com; font-src 'self' data: https://fonts.gstatic.com https://cdnjs.cloudflare.com; img-src 'self' data: blob: https:; media-src 'self' data: blob: https:; connect-src 'self' https: wss: data: blob:; worker-src 'self' blob:; frame-src https://court-social.firebaseapp.com https://*.firebaseapp.com https://accounts.google.com https://appleid.apple.com https://www.google.com; object-src 'none'; base-uri 'self'; form-action 'self'">
 <meta name="referrer" content="strict-origin-when-cross-origin">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content">
 <meta name="theme-color" content="#000000">
@@ -19,9 +19,9 @@
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&family=Poppins:ital,wght@1,800;1,900&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.2/css/all.min.css">
 <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
-<link rel="stylesheet" href="./css/style.css?v=13.1.0">
-<link rel="stylesheet" href="./css/glass.css?v=13.1.0">
-<script src="./js/theme.js?v=13.1.0"></script>
+<link rel="stylesheet" href="./css/style.css?v=13.2.0">
+<link rel="stylesheet" href="./css/glass.css?v=13.2.0">
+<script src="./js/theme.js?v=13.2.0"></script>
 </head>
 <body>
 
@@ -29,7 +29,7 @@
 <div id="splash" aria-hidden="true">
   <div class="splash-ball"><svg viewBox="0 0 64 64"><use href="#ball"/></svg></div>
 </div>
-<script src="./js/intro.js?v=13.1.0"></script>
+<script src="./js/intro.js?v=13.2.0"></script>
 
 <!-- ═════════ CONNEXION ═════════ -->
 <section id="auth" class="hidden" aria-label="Connexion">
@@ -262,21 +262,21 @@
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore-compat.js" defer></script>
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-storage-compat.js" defer></script>
 <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" defer></script>
-<script src="./js/config.js?v=13.1.0" defer></script>
-<script src="./js/core.js?v=13.1.0" defer></script>
-<script src="./js/auth.js?v=13.1.0" defer></script>
-<script src="./js/overlay.js?v=13.1.0" defer></script>
-<script src="./js/feed.js?v=13.1.0" defer></script>
-<script src="./js/map.js?v=13.1.0" defer></script>
-<script src="./js/matches.js?v=13.1.0" defer></script>
-<script src="./js/messages.js?v=13.1.0" defer></script>
-<script src="./js/profile.js?v=13.1.0" defer></script>
-<script src="./js/notifs.js?v=13.1.0" defer></script>
-<script src="./js/pro.js?v=13.1.0" defer></script>
-<script src="./js/fx.js?v=13.1.0" defer></script>
-<script src="./js/kb.js?v=13.1.0" defer></script>
-<script src="./js/hub.js?v=13.1.0" defer></script>
-<script src="./js/calls.js?v=13.1.0" defer></script>
-<script src="./js/app.js?v=13.1.0" defer></script>
+<script src="./js/config.js?v=13.2.0" defer></script>
+<script src="./js/core.js?v=13.2.0" defer></script>
+<script src="./js/auth.js?v=13.2.0" defer></script>
+<script src="./js/overlay.js?v=13.2.0" defer></script>
+<script src="./js/feed.js?v=13.2.0" defer></script>
+<script src="./js/map.js?v=13.2.0" defer></script>
+<script src="./js/matches.js?v=13.2.0" defer></script>
+<script src="./js/messages.js?v=13.2.0" defer></script>
+<script src="./js/profile.js?v=13.2.0" defer></script>
+<script src="./js/notifs.js?v=13.2.0" defer></script>
+<script src="./js/pro.js?v=13.2.0" defer></script>
+<script src="./js/fx.js?v=13.2.0" defer></script>
+<script src="./js/kb.js?v=13.2.0" defer></script>
+<script src="./js/hub.js?v=13.2.0" defer></script>
+<script src="./js/calls.js?v=13.2.0" defer></script>
+<script src="./js/app.js?v=13.2.0" defer></script>
 </body>
 </html>

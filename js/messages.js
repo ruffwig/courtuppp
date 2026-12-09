@@ -277,7 +277,8 @@ function openCourtChat(id, name, isMatch = false) {
   readNotifs(); setDot('notif-count', S.notifs.filter(n => !n.read).length);
   chat.unsubs.push(db.collection('courtChats').doc(id).collection('messages').orderBy('at', 'asc').limitToLast(120).onSnapshot(snap => {
     const msgs = snap.docs.map(d => ({ id: d.id, pending: d.metadata.hasPendingWrites, ...d.data({ serverTimestamps: 'estimate' }) }));
-    if (firstSnap && !msgs.length && !S.isGuest && !isMatch) botPost(id, 'Bienvenue sur le chat de ' + (name || 'ce terrain') + ' ! Dis aux autres quand tu passes jouer. Reste fair-play 🤝');
+    // chat vide : message d'accueil affiché localement (les règles réservent les messages « CourtUp » aux matchs)
+    if (!msgs.length && !isMatch) msgs.push({ id: 'welcome', from: BOT_ID, isBot: true, fromName: 'CourtUp', text: 'Bienvenue sur le chat de ' + (name || 'ce terrain') + ' ! Dis aux autres quand tu passes jouer. Reste fair-play 🤝', at: new Date() });
     firstSnap = false;
     renderChatMsgs(msgs, true);
   }, err => { $('#ch-body', el).innerHTML = `<div class="empty"><b>Chat indisponible</b>${esc(err.message)}</div>`; }));

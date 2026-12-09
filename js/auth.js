@@ -71,6 +71,13 @@ async function providerLogin(kind, btn) {
     btnBusy(btn, false);
   }
 }
+// boutons Google / Apple affichés seulement si le mode est activé dans Firebase (CU_CONFIG.authProviders)
+afterLoad(() => {
+  const on = CU_CONFIG.authProviders || [];
+  $$('[data-act="googleLogin"]').forEach(b => b.classList.toggle('hidden', !on.includes('google')));
+  $$('[data-act="appleLogin"]').forEach(b => b.classList.toggle('hidden', !on.includes('apple')));
+  if (!on.length) { $$('.auth-social, .auth-or').forEach(x => x.classList.add('hidden')); }
+});
 A.googleLogin = el => providerLogin('google', el);
 A.appleLogin = el => providerLogin('apple', el);
 auth.getRedirectResult && auth.getRedirectResult().catch(e => afterLoad(() => { showAuth(authErr(e)); }));
@@ -108,8 +115,7 @@ async function submitAuth(e) {
       await db.collection('userStats').doc(uid).set({ xp: 0, games: 0, wins: 0, msgCount: 0, courtCount: 0 }, { merge: true });
       db.collection('emailQueue').add({ to: email, subject: 'Bienvenue sur CourtUp, ' + pseudo + ' !', template: 'welcome', name: pseudo, sentAt: TS(), status: 'pending' }).catch(() => {});
       cred.user.updateProfile({ displayName: pseudo }).catch(() => {});
-      await cred.user.sendEmailVerification(verifySettings()).catch(e => console.warn('email de validation', e));
-      lsSet('cu_verify_sent_' + uid, Date.now());
+      await sendVerify(cred.user, true);                  // marqué « envoyé » seulement si l'envoi a vraiment réussi
     } else {
       await auth.signInWithEmailAndPassword(email, pass);
     }
@@ -121,7 +127,17 @@ async function submitAuth(e) {
 
 /* ───────── Validation de l'email (comptes email + mot de passe) ───────── */
 const needsVerify = u => u && !u.emailVerified && u.providerData.some(p => p.providerId === 'password') && !u.providerData.some(p => ['google.com', 'apple.com'].includes(p.providerId));
-let verifyPoll = null;
+/* Vérification sans harceler Firebase : quelques contrôles espacés (15 s, 30 s, 1 min…), puis seulement
+   quand on revient dans l'app (après avoir cliqué le lien dans sa boîte mail) ou avec le bouton.
+   (Avant : une requête toutes les 5 s sans fin → Firebase bloquait l'appareil pour « activité inhabituelle ».) */
+let verifyPoll = null, verifyTries = 0, verifyBlockedUntil = 0;
+const VERIFY_STEPS = [15, 30, 60, 120, 300];
+function scheduleVerifyPoll() {
+  clearTimeout(verifyPoll);
+  if (verifyTries >= VERIFY_STEPS.length) return;
+  verifyPoll = setTimeout(() => { verifyTries++; if (!document.hidden) checkVerified(true); scheduleVerifyPoll(); }, VERIFY_STEPS[verifyTries] * 1000);
+}
+document.addEventListener('visibilitychange', () => { if (!document.hidden && !$('#auth-verify').classList.contains('hidden')) checkVerified(true); });
 function showVerify(user) {
   window.splashDone ? splashDone() : $('#splash').classList.add('out');
   $('#app').classList.add('hidden');
@@ -130,20 +146,34 @@ function showVerify(user) {
   $('#auth-verify').classList.remove('hidden');
   $('#av-email').textContent = user.email || '';
   $('#av-err').textContent = '';
-  // premier envoi si rien n'est parti récemment (comptes créés avant la validation obligatoire)
+  // premier envoi si aucun email n'est parti avec succès récemment
   setTimeout(() => { if (auth.currentUser === user && Date.now() - lsGet('cu_verify_sent_' + user.uid, 0) > 10 * 60000) sendVerify(user, true); }, 3000);
-  clearInterval(verifyPoll);
-  verifyPoll = setInterval(() => { if (!document.hidden) checkVerified(true); }, 5000);
+  verifyTries = 0; scheduleVerifyPoll();
 }
+const verifyMsg = e => e && e.code === 'auth/too-many-requests'
+  ? "Firebase a temporairement bloqué cet appareil après trop de tentatives. Réessaie dans une heure, ou depuis un autre appareil / réseau (4G)."
+  : authErr(e);
 async function sendVerify(user, silent) {
-  try { await user.sendEmailVerification(verifySettings()); lsSet('cu_verify_sent_' + user.uid, Date.now()); if (!silent) toast('Email renvoyé à ' + user.email, '📧'); }
-  catch (e) { if (!silent) $('#av-err').textContent = e.code === 'auth/too-many-requests' ? 'Trop d’envois : attends quelques minutes.' : authErr(e); }
+  if (Date.now() < verifyBlockedUntil) { if (!silent) $('#av-err').textContent = verifyMsg({ code: 'auth/too-many-requests' }); return; }
+  const done = () => { lsSet('cu_verify_sent_' + user.uid, Date.now()); if (!silent) toast('Email envoyé à ' + user.email, '📧'); $('#av-err').textContent = ''; };
+  try { await user.sendEmailVerification(verifySettings()); return done(); }
+  catch (e) {
+    // domaine du site pas autorisé dans Firebase : on envoie le lien sans adresse de retour (il marche quand même)
+    if (/continue-uri|unauthorized-domain|invalid-dynamic-link|argument-error/i.test(e.code || '')) {
+      try { await user.sendEmailVerification(); return done(); } catch (e2) { e = e2; }
+    }
+    if (e.code === 'auth/too-many-requests') verifyBlockedUntil = Date.now() + 15 * 60000;
+    console.warn('email de validation', e.code, e.message);
+    $('#av-err').textContent = verifyMsg(e);                 // toujours affiché : l'utilisateur doit savoir que rien n'est parti
+  }
 }
 async function checkVerified(silent) {
   const u = auth.currentUser; if (!u) return;
-  try { await u.reload(); } catch (e) { if (!silent) $('#av-err').textContent = authErr(e); return; }
+  if (Date.now() < verifyBlockedUntil) { if (!silent) $('#av-err').textContent = verifyMsg({ code: 'auth/too-many-requests' }); return; }
+  try { await u.reload(); }
+  catch (e) { if (e.code === 'auth/too-many-requests') { verifyBlockedUntil = Date.now() + 15 * 60000; clearTimeout(verifyPoll); } if (!silent || e.code === 'auth/too-many-requests') $('#av-err').textContent = verifyMsg(e); return; }
   if (auth.currentUser.emailVerified) {
-    clearInterval(verifyPoll);
+    clearTimeout(verifyPoll);
     await auth.currentUser.getIdToken(true);           // jeton à jour : les règles voient email_verified
     $('#auth-verify').classList.add('hidden'); $$('#auth .auth-card:not(.auth-verify)').forEach(c => c.classList.remove('hidden'));
     toast('Email validé, bienvenue !', '✅');
@@ -154,10 +184,10 @@ A.verifyCheck = el => { btnBusy(el, true, 'Vérification…'); checkVerified(fal
 A.verifyResend = el => {
   const u = auth.currentUser; if (!u) return;
   const left = 60000 - (Date.now() - lsGet('cu_verify_sent_' + u.uid, 0));
-  if (left > 0) return toast(`Attends ${Math.ceil(left / 1000)} s avant de renvoyer`, '⏳');
+  if (left > 0) return toast(`Un email est parti il y a moins d'une minute : attends ${Math.ceil(left / 1000)} s`, '⏳');
   sendVerify(u, false);
 };
-A.verifyLogout = async () => { clearInterval(verifyPoll); await auth.signOut(); location.reload(); };
+A.verifyLogout = async () => { clearTimeout(verifyPoll); await auth.signOut(); location.reload(); };
 
 A.forgotPassword = async () => {
   const email = await promptBox('Réinitialiser le mot de passe', { text: 'On t’envoie un lien par email.', placeholder: 'toi@exemple.fr', type: 'email', value: $('#auth-email').value.trim(), okText: 'Envoyer le lien', required: true });

@@ -1,3 +1,12 @@
+# CourtUp v13.2
+
+**Corrections v13.2 — l'app redevient accessible**
+- **Validation de l'email réparée** : le domaine du site n'étant pas autorisé dans Firebase, l'envoi du lien échouait en silence et l'inscription le notait quand même comme « envoyé » ; les 5 comptes restaient bloqués. L'app renvoie maintenant le lien sans adresse de retour si besoin, n'enregistre l'envoi que s'il a réussi, et affiche l'erreur sinon.
+- **Plus de blocage « activité inhabituelle »** : l'écran de validation interrogeait Firebase toutes les 5 s sans fin ; vérifications espacées (15 s → 5 min), puis au retour dans l'app.
+- **Bot de modération des photos** réparé (bloqué par la politique de sécurité ajoutée en 13.1).
+- Liste d'attente et sourdine des anciens matchs à nouveau possibles ; message d'accueil des chats de terrain affiché localement.
+- Boutons Google / Apple masqués tant qu'ils ne sont pas activés dans Firebase (js/config.js → authProviders).
+
 # CourtUp v13.1
 
 **Sécurité v13.1** — test d'intrusion complet, détail dans SECURITE.md : faille d'injection de code par les identifiants corrigée, règles Firebase durcies (matchs, cote, notifications, bot, appels, photos, XP, compteurs), politique CSP, mots de passe solides, et tests d'attaque automatiques qui bloquent tout déploiement de règles vulnérables.
