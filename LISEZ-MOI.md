@@ -1,3 +1,9 @@
+# CourtUp v13.4
+
+**Emails plus faciles à trouver — v13.4**
+- L'écran « Valide ton email » indique l'expéditeur exact, où chercher (Spam, Promotions, mot-clé) et propose un bouton « Ouvrir ma boîte mail » (Gmail ouvre directement la recherche du mail ; Outlook, Yahoo, iCloud, Orange, Free, SFR, La Poste, Proton, GMX, Bbox).
+- Fini les blocages Firebase : un seul envoi automatique, puis bouton « Renvoyer » avec compte à rebours de 2 minutes ; si Firebase bloque l'appareil, le bouton l'indique pendant une heure au lieu de réessayer.
+
 # CourtUp v13.3
 
 **Emails CourtUp — v13.3**

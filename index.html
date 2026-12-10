@@ -19,9 +19,9 @@
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&family=Poppins:ital,wght@1,800;1,900&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.2/css/all.min.css">
 <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
-<link rel="stylesheet" href="./css/style.css?v=13.3.0">
-<link rel="stylesheet" href="./css/glass.css?v=13.3.0">
-<script src="./js/theme.js?v=13.3.0"></script>
+<link rel="stylesheet" href="./css/style.css?v=13.4.0">
+<link rel="stylesheet" href="./css/glass.css?v=13.4.0">
+<script src="./js/theme.js?v=13.4.0"></script>
 </head>
 <body>
 
@@ -29,7 +29,7 @@
 <div id="splash" aria-hidden="true">
   <div class="splash-ball"><svg viewBox="0 0 64 64"><use href="#ball"/></svg></div>
 </div>
-<script src="./js/intro.js?v=13.3.0"></script>
+<script src="./js/intro.js?v=13.4.0"></script>
 
 <!-- ═════════ CONNEXION ═════════ -->
 <section id="auth" class="hidden" aria-label="Connexion">
@@ -73,9 +73,14 @@
       <div class="av-ico"><i class="fa-solid fa-envelope-circle-check"></i></div>
       <h2>Valide ton email</h2>
       <p>On a envoyé un lien à <b id="av-email"></b>. Ouvre-le pour activer ton compte, puis reviens ici.</p>
-      <p class="av-hint">Pas reçu ? Regarde dans les spams ou les promotions.</p>
+      <div class="av-where">
+        <span>Expéditeur : <b id="av-from">noreply@court-social.firebaseapp.com</b></span>
+        <span>Pas dans la boîte de réception ? Regarde dans <b>Spam</b>, <b>Promotions</b> ou cherche « <b id="av-search">court-social</b> ».</span>
+        <span>Clique le lien dès que tu le reçois : il n'est valable que peu de temps.</span>
+      </div>
+      <a class="btn btn-ball btn-block hidden" id="av-inbox" target="_blank" rel="noopener"><i class="fa-solid fa-envelope-open-text"></i> Ouvrir ma boîte mail</a>
       <p id="av-err" class="form-err" role="alert"></p>
-      <button class="btn btn-ball btn-block" data-act="verifyCheck"><i class="fa-solid fa-rotate"></i> J'ai validé mon email</button>
+      <button class="btn btn-ghost btn-block" data-act="verifyCheck"><i class="fa-solid fa-rotate"></i> J'ai validé mon email</button>
       <button class="btn btn-ghost btn-block" data-act="verifyResend" id="av-resend">Renvoyer l'email</button>
       <button class="link-btn" data-act="verifyLogout">Utiliser un autre compte</button>
     </div>
@@ -262,21 +267,21 @@
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore-compat.js" defer></script>
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-storage-compat.js" defer></script>
 <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" defer></script>
-<script src="./js/config.js?v=13.3.0" defer></script>
-<script src="./js/core.js?v=13.3.0" defer></script>
-<script src="./js/auth.js?v=13.3.0" defer></script>
-<script src="./js/overlay.js?v=13.3.0" defer></script>
-<script src="./js/feed.js?v=13.3.0" defer></script>
-<script src="./js/map.js?v=13.3.0" defer></script>
-<script src="./js/matches.js?v=13.3.0" defer></script>
-<script src="./js/messages.js?v=13.3.0" defer></script>
-<script src="./js/profile.js?v=13.3.0" defer></script>
-<script src="./js/notifs.js?v=13.3.0" defer></script>
-<script src="./js/pro.js?v=13.3.0" defer></script>
-<script src="./js/fx.js?v=13.3.0" defer></script>
-<script src="./js/kb.js?v=13.3.0" defer></script>
-<script src="./js/hub.js?v=13.3.0" defer></script>
-<script src="./js/calls.js?v=13.3.0" defer></script>
-<script src="./js/app.js?v=13.3.0" defer></script>
+<script src="./js/config.js?v=13.4.0" defer></script>
+<script src="./js/core.js?v=13.4.0" defer></script>
+<script src="./js/auth.js?v=13.4.0" defer></script>
+<script src="./js/overlay.js?v=13.4.0" defer></script>
+<script src="./js/feed.js?v=13.4.0" defer></script>
+<script src="./js/map.js?v=13.4.0" defer></script>
+<script src="./js/matches.js?v=13.4.0" defer></script>
+<script src="./js/messages.js?v=13.4.0" defer></script>
+<script src="./js/profile.js?v=13.4.0" defer></script>
+<script src="./js/notifs.js?v=13.4.0" defer></script>
+<script src="./js/pro.js?v=13.4.0" defer></script>
+<script src="./js/fx.js?v=13.4.0" defer></script>
+<script src="./js/kb.js?v=13.4.0" defer></script>
+<script src="./js/hub.js?v=13.4.0" defer></script>
+<script src="./js/calls.js?v=13.4.0" defer></script>
+<script src="./js/app.js?v=13.4.0" defer></script>
 </body>
 </html>

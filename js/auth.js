@@ -148,12 +148,42 @@ function showVerify(user) {
   $('#auth-verify').classList.remove('hidden');
   $('#av-email').textContent = user.email || '';
   $('#av-err').textContent = '';
-  // premier envoi si aucun email n'est parti avec succès récemment
-  setTimeout(() => { if (auth.currentUser === user && Date.now() - lsGet('cu_verify_sent_' + user.uid, 0) > 10 * 60000) sendVerify(user, true); }, 3000);
-  verifyTries = 0; scheduleVerifyPoll();
+  // où trouver l'email : expéditeur, recherche, lien direct vers la boîte mail
+  const own = !!CU_CONFIG.mailerUrl;
+  $('#av-from').textContent = own ? 'CourtUp · ' + CU_CONFIG.supportEmail : 'noreply@' + CU_CONFIG.firebase.authDomain;
+  $('#av-search').textContent = own ? 'CourtUp' : CU_CONFIG.firebase.projectId;
+  const box = inboxUrl(user.email);
+  $('#av-inbox').classList.toggle('hidden', !box); if (box) $('#av-inbox').href = box;
+  verifyBlockedUntil = Math.max(verifyBlockedUntil, lsGet('cu_verify_block', 0));
+  if (Date.now() < verifyBlockedUntil) $('#av-err').textContent = verifyMsg({ code: 'auth/too-many-requests' });
+  // un seul envoi automatique (s'il n'est jamais parti depuis cet appareil) : les renvois répétés font bloquer l'appareil par Firebase
+  setTimeout(() => { if (auth.currentUser === user && !lsGet('cu_verify_sent_' + user.uid, 0)) sendVerify(user, true); }, 3000);
+  resendTimer(); verifyTries = 0; scheduleVerifyPoll();
+}
+// lien direct vers la boîte mail (et la recherche du mail pour Gmail)
+function inboxUrl(email) {
+  const d = String(email || '').split('@')[1] || '';
+  if (/^(gmail|googlemail)\.com$/.test(d)) return 'https://mail.google.com/mail/u/0/#search/' + encodeURIComponent('in:anywhere from:(' + CU_CONFIG.firebase.authDomain + ' OR ' + CU_CONFIG.supportEmail + ') newer_than:2d');
+  const M = [[/^(outlook|hotmail|live|msn)\./, 'https://outlook.live.com/mail/0/'], [/^yahoo\./, 'https://mail.yahoo.com/'], [/^(icloud|me|mac)\.com$/, 'https://www.icloud.com/mail'],
+    [/^(orange|wanadoo)\.fr$/, 'https://mail.orange.fr/'], [/^free\.fr$/, 'https://webmail.free.fr/'], [/^(sfr|neuf)\.fr$/, 'https://webmail.sfr.fr/'], [/^laposte\.net$/, 'https://www.laposte.net/accueil'],
+    [/^(proton\.me|protonmail\.com)$/, 'https://mail.proton.me/'], [/^gmx\./, 'https://www.gmx.fr/'], [/^bbox\.fr$/, 'https://www.bbox.fr/webmail/']];
+  const m = M.find(x => x[0].test(d)); return m ? m[1] : '';
+}
+// bouton « Renvoyer » : compte à rebours de 2 min après chaque envoi, désactivé si Firebase a bloqué l'appareil
+let resendTick = null;
+function resendTimer() {
+  clearInterval(resendTick);
+  const b = $('#av-resend'), u = auth.currentUser; if (!b || !u) return;
+  const upd = () => {
+    const blocked = verifyBlockedUntil - Date.now(), left = 120000 - (Date.now() - lsGet('cu_verify_sent_' + u.uid, 0));
+    if (blocked > 0) { b.disabled = true; b.textContent = `Renvoi possible dans ${Math.ceil(blocked / 60000)} min`; }
+    else if (left > 0) { b.disabled = true; b.textContent = `Renvoyer l'email (${Math.ceil(left / 1000)} s)`; }
+    else { b.disabled = false; b.textContent = "Renvoyer l'email"; clearInterval(resendTick); }
+  };
+  upd(); resendTick = setInterval(upd, 1000);
 }
 const verifyMsg = e => e && e.code === 'auth/too-many-requests'
-  ? "Firebase a temporairement bloqué cet appareil après trop de tentatives. Réessaie dans une heure, ou depuis un autre appareil / réseau (4G)."
+  ? "Trop de renvois : Firebase bloque cet appareil pendant environ une heure. Utilise le dernier email déjà reçu, ou réessaie depuis ton téléphone en 4G/5G."
   : authErr(e);
 // Emails CourtUp envoyés par courtupsocial@gmail.com (outils/mailer). Renvoie vrai si l'email est parti ;
 // faux = on se rabat sur l'email Firebase classique (service non configuré ou en panne).
@@ -172,7 +202,7 @@ async function cuMail(payload) {
 }
 async function sendVerify(user, silent) {
   if (Date.now() < verifyBlockedUntil) { if (!silent) $('#av-err').textContent = verifyMsg({ code: 'auth/too-many-requests' }); return; }
-  const done = () => { lsSet('cu_verify_sent_' + user.uid, Date.now()); if (!silent) toast('Email envoyé à ' + user.email, '📧'); $('#av-err').textContent = ''; };
+  const done = () => { lsSet('cu_verify_sent_' + user.uid, Date.now()); if (!silent) toast('Email envoyé à ' + user.email, '📧'); $('#av-err').textContent = ''; resendTimer(); };
   if (await cuMail({ type: 'verify', idToken: await user.getIdToken() })) return done();   // email CourtUp (design pro)
   try { await user.sendEmailVerification(verifySettings()); return done(); }
   catch (e) {
@@ -180,7 +210,7 @@ async function sendVerify(user, silent) {
     if (/continue-uri|unauthorized-domain|invalid-dynamic-link|argument-error/i.test(e.code || '')) {
       try { await user.sendEmailVerification(); return done(); } catch (e2) { e = e2; }
     }
-    if (e.code === 'auth/too-many-requests') verifyBlockedUntil = Date.now() + 15 * 60000;
+    if (e.code === 'auth/too-many-requests') { verifyBlockedUntil = Date.now() + 60 * 60000; lsSet('cu_verify_block', verifyBlockedUntil); resendTimer(); }
     console.warn('email de validation', e.code, e.message);
     $('#av-err').textContent = verifyMsg(e);                 // toujours affiché : l'utilisateur doit savoir que rien n'est parti
   }
@@ -201,9 +231,9 @@ async function checkVerified(silent) {
 A.verifyCheck = el => { btnBusy(el, true, 'Vérification…'); checkVerified(false).finally(() => btnBusy(el, false)); };
 A.verifyResend = el => {
   const u = auth.currentUser; if (!u) return;
-  const left = 60000 - (Date.now() - lsGet('cu_verify_sent_' + u.uid, 0));
-  if (left > 0) return toast(`Un email est parti il y a moins d'une minute : attends ${Math.ceil(left / 1000)} s`, '⏳');
-  sendVerify(u, false);
+  const left = 120000 - (Date.now() - lsGet('cu_verify_sent_' + u.uid, 0));
+  if (left > 0) return toast(`Un email vient de partir : attends ${Math.ceil(left / 1000)} s et regarde aussi dans les spams`, '⏳');
+  el.disabled = true; sendVerify(u, false).finally(resendTimer);
 };
 A.verifyLogout = async () => { clearTimeout(verifyPoll); await auth.signOut(); location.reload(); };
 

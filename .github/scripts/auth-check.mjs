@@ -22,10 +22,6 @@ else {
   console.log("Protection contre l'énumération des emails :", c.emailPrivacyConfig && c.emailPrivacyConfig.enableImprovedEmailPrivacy ? 'activée' : 'désactivée');
   const notif = c.notification && c.notification.sendEmail;
   console.log("Langue des emails :", (c.notification && c.notification.defaultLocale) || 'par défaut (anglais)', '· expéditeur :', notif && notif.verifyEmailTemplate && notif.verifyEmailTemplate.senderDisplayName || 'par défaut');
-  // détail de l'envoi des emails (modèles, domaine d'envoi) : un domaine personnalisé non vérifié bloque tout
-  const n = c.notification || {};
-  const t = (n.sendEmail || {}).verifyEmailTemplate || {};
-  console.log('Envoi des emails :', JSON.stringify({ methode: (n.sendEmail || {}).method, callbackUri: (n.sendEmail || {}).callbackUri, dnsInfo: (n.sendEmail || {}).dnsInfo, validation: { expediteur: t.senderLocalPart, nom: t.senderDisplayName, objet: t.subject, repondreA: t.replyTo, personnalise: t.customized } }));
   if (!(c.authorizedDomains || []).includes(SITE)) {
     console.log(`⚠ ${SITE} n'est pas un domaine autorisé : les liens de validation avec retour au site et la connexion Google/Apple échouent.`);
     if (FIX) {
