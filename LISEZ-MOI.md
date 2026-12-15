@@ -1,3 +1,10 @@
+# CourtUp v13.9.1
+
+**QR codes par terrain**
+- Le bouton « Partager » d'un terrain donne maintenant un lien vers CourtUp (`?t=ID`) : le scanner ouvre directement la fiche du terrain, même après connexion.
+- `outils/affiches/generer.py` accepte un nom de terrain et un nom de fichier pour fabriquer une affiche dédiée.
+- `outils/lancement/PLAN-QR-ET-ACTIONS.md` : plan QR codes + plan d'action sur 6 semaines.
+
 # CourtUp v13.9
 
 **Revue du design (accessibilité et lisibilité)**

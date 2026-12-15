@@ -610,7 +610,7 @@ A.courtPost = el => { const t = courtById(el.dataset.id); courtSheet && courtShe
 A.courtReport = el => { const t = courtById(el.dataset.id); report('court', t.id, t.name); };
 A.courtShare = async el => {
   const t = courtById(el.dataset.id);
-  const url = `https://www.google.com/maps/search/?api=1&query=${t.lat},${t.lng}`;
+  const url = `${location.origin}${location.pathname}?t=${encodeURIComponent(t.id)}`;
   try { if (navigator.share) await navigator.share({ title: t.name, text: `On joue à ${t.name} ? 🏀`, url }); else { await navigator.clipboard.writeText(url); toast('Lien copié', '📋'); } } catch (e) {}
 };
 A.courtCheckin = async el => {

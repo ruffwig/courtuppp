@@ -3,6 +3,8 @@ Dépendances : pip install "qrcode[pil]" pillow   (police Inter)"""
 import sys, qrcode
 from PIL import Image, ImageDraw, ImageFont, ImageFilter
 URL = sys.argv[1] if len(sys.argv) > 1 else 'https://ruffwig.github.io/courtuppp/'
+COURT = sys.argv[2] if len(sys.argv) > 2 else ''   # nom du terrain (affiche dédiée, QR = ?t=ID)
+OUT = sys.argv[3] if len(sys.argv) > 3 else 'affiche-terrain'
 W, H = 2480, 3508                      # A4 à 300 dpi
 OR, BG = (255, 106, 0), (11, 11, 11)
 F = '/usr/share/fonts/opentype/inter/'
@@ -26,7 +28,7 @@ f = font('Inter-BlackItalic.otf', 330); wc = d.textlength('Court', font=f); wu =
 d.text((x0, 880), 'Court', font=f, fill='white'); d.text((x0 + wc, 880), 'Up', font=f, fill=OR)
 center('LE RÉSEAU DU STREETBALL', 1290, font('Inter-SemiBold.otf', 66), (200, 190, 182))
 # accroche
-center('Ici, on joue.', 1500, font('Inter-BlackItalic.otf', 200), 'white')
+center(COURT.upper() if COURT else 'Ici, on joue.', 1500, font('Inter-BlackItalic.otf', 130 if COURT else 200), 'white')
 center('Trouve des joueurs, lance un match,', 1760, font('Inter-SemiBold.otf', 92), (235, 228, 222))
 center('monte ta cote.', 1880, font('Inter-SemiBold.otf', 92), (235, 228, 222))
 # QR
@@ -42,5 +44,5 @@ qx, qy = (W - card.size[0]) // 2, 2020
 d.rounded_rectangle((qx-14, qy-14, qx+card.size[0]+14, qy+card.size[1]+14), 92, fill=OR); img.paste(card, (qx, qy), mask)
 center('SCANNE POUR JOUER', qy + card.size[1] + 70, font('Inter-BlackItalic.otf', 110), OR)
 center(URL.replace('https://', '').rstrip('/'), qy + card.size[1] + 215, font('Inter-SemiBold.otf', 62), (190, 182, 176))
-img.save('affiche-terrain.png', dpi=(300, 300)); img.save('affiche-terrain.pdf', resolution=300)
+img.save(OUT + '.png', dpi=(300, 300)); img.save(OUT + '.pdf', resolution=300)
 print('OK', URL)

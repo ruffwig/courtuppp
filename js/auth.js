@@ -383,10 +383,20 @@ async function refreshMe(user) {
     if (S.view === 'profile') renderMyProfile();
     if (!S.isGuest) publishPresence({ level: levelOf(S.stats.xp).name });
     checkBadges();
+    openDeepLink();
   } catch (e) {
     console.warn('Profil', e);
     toast('Connexion lente : certaines infos arrivent en retard', '📶');
   }
+}
+
+/** Lien ou QR d'un terrain (?t=ID) : on garde l'ID jusqu'à la connexion, puis on ouvre la fiche */
+try { const q = new URLSearchParams(location.search).get('t'); if (q && /^[\w-]{3,40}$/.test(q)) { sessionStorage.setItem('cu_deeplink', q); history.replaceState(null, '', location.pathname); } } catch (e) {}
+function openDeepLink() {
+  let id = null; try { id = sessionStorage.getItem('cu_deeplink'); } catch (e) {}
+  if (!id || !window.openCourtById) return;
+  try { sessionStorage.removeItem('cu_deeplink'); } catch (e) {}
+  setTimeout(() => openCourtById(id), 1200);
 }
 
 document.addEventListener('DOMContentLoaded', () => {
