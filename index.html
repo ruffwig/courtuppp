@@ -7,6 +7,12 @@
 <meta name="referrer" content="strict-origin-when-cross-origin">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content">
 <meta name="theme-color" content="#000000">
+<meta name="color-scheme" content="dark light">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="CourtUp">
+<meta name="format-detection" content="telephone=no">
 <meta name="description" content="CourtUp — trouve des terrains, organise des matchs et retrouve les joueurs de ta ville.">
 <title>CourtUp — Le réseau du streetball</title>
 <link rel="canonical" href="https://ruffwig.github.io/courtuppp/">
@@ -31,9 +37,9 @@
 <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&family=Poppins:ital,wght@1,800;1,900&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.5.2/css/all.min.css">
 <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
-<link rel="stylesheet" href="./css/style.css?v=13.7.1">
-<link rel="stylesheet" href="./css/glass.css?v=13.7.1">
-<script src="./js/theme.js?v=13.7.1"></script>
+<link rel="stylesheet" href="./css/style.css?v=13.8.0">
+<link rel="stylesheet" href="./css/glass.css?v=13.8.0">
+<script src="./js/theme.js?v=13.8.0"></script>
 </head>
 <body>
 
@@ -41,7 +47,7 @@
 <div id="splash" aria-hidden="true">
   <div class="splash-ball"><svg viewBox="0 0 64 64"><use href="#ball"/></svg></div>
 </div>
-<script src="./js/intro.js?v=13.7.1"></script>
+<script src="./js/intro.js?v=13.8.0"></script>
 
 <!-- ═════════ CONNEXION ═════════ -->
 <section id="auth" class="hidden" aria-label="Connexion">
@@ -70,9 +76,9 @@
         <span class="seg-ink"></span>
       </div>
       <form id="auth-form" novalidate>
-        <label class="field signup-only"><span>Pseudo</span><input id="auth-pseudo" autocomplete="nickname" maxlength="24" placeholder="Ton blaze sur le terrain"></label>
-        <label class="field"><span>Email</span><input id="auth-email" type="email" autocomplete="email" placeholder="toi@exemple.fr"></label>
-        <label class="field"><span>Mot de passe</span><input id="auth-pass" type="password" autocomplete="current-password" placeholder="8 caractères, lettres et chiffres"></label>
+        <label class="field signup-only"><span>Pseudo</span><input id="auth-pseudo" autocomplete="nickname" autocapitalize="off" spellcheck="false" maxlength="24" placeholder="Ton blaze sur le terrain"></label>
+        <label class="field"><span>Email</span><input id="auth-email" type="email" inputmode="email" autocomplete="email" autocapitalize="off" spellcheck="false" enterkeyhint="next" placeholder="toi@exemple.fr"></label>
+        <label class="field"><span>Mot de passe</span><div class="pw-wrap"><input id="auth-pass" type="password" autocomplete="current-password" enterkeyhint="go" placeholder="8 caractères, lettres et chiffres"><button type="button" class="pw-eye" data-act="togglePass" aria-label="Afficher le mot de passe" aria-pressed="false"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/><path class="slash" d="M4 4l16 16"/></svg></button></div></label>
         <label class="terms-check signup-only"><input type="checkbox" id="auth-terms"><span>J'accepte les <button type="button" class="link-btn" data-act="openTerms">conditions d'utilisation</button> : tolérance zéro pour les contenus choquants et les comportements abusifs.</span></label>
         <p id="auth-err" class="form-err" role="alert"></p>
         <button class="btn btn-ball btn-block" id="auth-submit" type="submit"><span>Se connecter</span></button>
@@ -128,7 +134,7 @@
     <section class="view" id="v-map" data-tab="map">
       <div class="scroll" id="map-scroll">
         <div class="terr-search">
-          <label class="search-field"><i class="fa-solid fa-magnifying-glass"></i><input id="map-search" placeholder="Rechercher un terrain…" enterkeyhint="search" autocomplete="off"></label>
+          <label class="search-field"><i class="fa-solid fa-magnifying-glass"></i><input id="map-search" type="search" aria-label="Rechercher un terrain" placeholder="Rechercher un terrain…" enterkeyhint="search" autocomplete="off" autocapitalize="off" spellcheck="false"></label>
           <button class="square-btn" data-act="mapFilters" aria-label="Filtres"><i class="fa-solid fa-sliders"></i><span class="filter-dot hidden" id="filter-dot"></span></button>
         </div>
         <div class="map-card" id="map-card">
@@ -189,11 +195,11 @@
           <span class="seg-ink"></span>
         </div>
         <div id="msg-convs">
-          <label class="search-field sf-pad"><i class="fa-solid fa-magnifying-glass"></i><input id="conv-search" placeholder="Rechercher une discussion"></label>
+          <label class="search-field sf-pad"><i class="fa-solid fa-magnifying-glass"></i><input id="conv-search" type="search" aria-label="Rechercher une discussion" placeholder="Rechercher une discussion" enterkeyhint="search" autocomplete="off" autocapitalize="off" spellcheck="false"></label>
           <div id="conv-list"></div>
         </div>
         <div id="msg-players" class="hidden">
-          <label class="search-field sf-pad"><i class="fa-solid fa-magnifying-glass"></i><input id="player-search" placeholder="Rechercher un joueur ou une ville"></label>
+          <label class="search-field sf-pad"><i class="fa-solid fa-magnifying-glass"></i><input id="player-search" type="search" aria-label="Rechercher un joueur ou une ville" placeholder="Rechercher un joueur ou une ville" enterkeyhint="search" autocomplete="off" autocapitalize="off" spellcheck="false"></label>
           <div class="chips chips-inline">
             <button class="chip active" data-act="playerFilter" data-f="all">Tous</button>
             <button class="chip" data-act="playerFilter" data-f="online">En ligne</button>
@@ -280,21 +286,21 @@
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore-compat.js" defer></script>
 <script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-storage-compat.js" defer></script>
 <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" defer></script>
-<script src="./js/config.js?v=13.7.1" defer></script>
-<script src="./js/core.js?v=13.7.1" defer></script>
-<script src="./js/auth.js?v=13.7.1" defer></script>
-<script src="./js/overlay.js?v=13.7.1" defer></script>
-<script src="./js/feed.js?v=13.7.1" defer></script>
-<script src="./js/map.js?v=13.7.1" defer></script>
-<script src="./js/matches.js?v=13.7.1" defer></script>
-<script src="./js/messages.js?v=13.7.1" defer></script>
-<script src="./js/profile.js?v=13.7.1" defer></script>
-<script src="./js/notifs.js?v=13.7.1" defer></script>
-<script src="./js/pro.js?v=13.7.1" defer></script>
-<script src="./js/fx.js?v=13.7.1" defer></script>
-<script src="./js/kb.js?v=13.7.1" defer></script>
-<script src="./js/hub.js?v=13.7.1" defer></script>
-<script src="./js/calls.js?v=13.7.1" defer></script>
-<script src="./js/app.js?v=13.7.1" defer></script>
+<script src="./js/config.js?v=13.8.0" defer></script>
+<script src="./js/core.js?v=13.8.0" defer></script>
+<script src="./js/auth.js?v=13.8.0" defer></script>
+<script src="./js/overlay.js?v=13.8.0" defer></script>
+<script src="./js/feed.js?v=13.8.0" defer></script>
+<script src="./js/map.js?v=13.8.0" defer></script>
+<script src="./js/matches.js?v=13.8.0" defer></script>
+<script src="./js/messages.js?v=13.8.0" defer></script>
+<script src="./js/profile.js?v=13.8.0" defer></script>
+<script src="./js/notifs.js?v=13.8.0" defer></script>
+<script src="./js/pro.js?v=13.8.0" defer></script>
+<script src="./js/fx.js?v=13.8.0" defer></script>
+<script src="./js/kb.js?v=13.8.0" defer></script>
+<script src="./js/hub.js?v=13.8.0" defer></script>
+<script src="./js/calls.js?v=13.8.0" defer></script>
+<script src="./js/app.js?v=13.8.0" defer></script>
 </body>
 </html>

@@ -133,6 +133,14 @@ window.addEventListener('popstate', () => {
   if (layerStack.length || S.prevViews.length) armHistory();
 });
 
+document.addEventListener('keydown', e => {
+  if (e.key !== 'Escape' || e.defaultPrevented) return;
+  const close = layerStack.pop(); if (close) { e.preventDefault(); close(); }
+});
+let wasOffline = !navigator.onLine;
+window.addEventListener('offline', () => { wasOffline = true; toast('Tu es hors ligne : certaines fonctions sont limitées', '📡', 'err'); });
+window.addEventListener('online', () => { if (wasOffline) { wasOffline = false; toast('De retour en ligne', '✅'); } });
+
 function sheet({ title = '', body = '', foot = '', full = false, onClose, cls = '' } = {}) {
   const scrim = document.createElement('div');
   scrim.className = 'scrim';

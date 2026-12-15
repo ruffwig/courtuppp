@@ -243,6 +243,12 @@ A.verifySkip = () => {
   $('#auth-verify').classList.add('hidden'); $$('#auth .auth-card:not(.auth-verify)').forEach(c => c.classList.remove('hidden'));
   onAuth(u);
 };
+A.togglePass = el => {
+  const i = $('#auth-pass'); if (!i) return;
+  const show = i.type === 'password'; i.type = show ? 'text' : 'password';
+  el.setAttribute('aria-pressed', show); el.setAttribute('aria-label', show ? 'Masquer le mot de passe' : 'Afficher le mot de passe');
+  el.classList.toggle('on', show);
+};
 A.verifyLogout = async () => { clearTimeout(verifyPoll); await auth.signOut(); location.reload(); };
 
 A.forgotPassword = async () => {

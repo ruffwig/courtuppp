@@ -1,3 +1,17 @@
+# CourtUp v13.8
+
+**10 améliorations de confort dans l'app**
+1. Touche Échap : ferme la fenêtre ouverte (ordinateur).
+2. Message « Tu es hors ligne » puis « De retour en ligne ».
+3. Installation sur iPhone : barre d'état translucide, nom « CourtUp », pas de numéros soulignés automatiquement.
+4. Champs de recherche (terrains, discussions, joueurs) : vrais champs de recherche, sans majuscule ni correction automatique, bouton « Rechercher » au clavier.
+5. Champs de connexion : clavier adapté à l'email, pas de majuscule automatique sur l'email et le pseudo.
+6. Bouton œil pour afficher / masquer le mot de passe.
+7. Zones tactiles agrandies (puces, onglets, liens) sans changer le dessin.
+8. Titres et messages : retours à la ligne équilibrés.
+9. Contraste renforcé automatiquement si l'appareil le demande.
+10. « Réduire les animations » respecté partout dans l'app.
+
 # CourtUp v13.7.1
 
 **Son de l'intro**
