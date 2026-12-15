@@ -1,0 +1,16 @@
+# Contrôles de qualité à chaque envoi et à chaque demande de fusion (syntaxe, versions, fichiers, secrets).
+name: Qualité
+on:
+  push:
+  pull_request:
+permissions:
+  contents: read
+jobs:
+  controles:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      - run: node tests/check-quality.mjs

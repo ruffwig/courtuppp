@@ -1,3 +1,17 @@
+# CourtUp v13.7.2
+
+**Dépôt GitHub : 10 améliorations**
+1. `README.md` : page d'accueil du dépôt (démo, fonctions, organisation, lancement local, publication).
+2. `.gitignore` : plus de fichiers temporaires ni de secrets locaux committés par erreur.
+3. `tests/check-quality.mjs` : contrôles sans dépendance (syntaxe des 26 fichiers JS, JSON, numéro de version unique, fichiers référencés, secrets évidents).
+4. Workflow GitHub « Qualité » : lance ces contrôles à chaque envoi et chaque demande de fusion.
+5. `.github/dependabot.yml` : mises à jour mensuelles des actions GitHub et des dépendances natives.
+6. Modèles de tickets (bug, idée) en français.
+7. Modèle de demande de fusion avec liste de vérifications.
+8. `SECURITY.md` : politique de sécurité reconnue par GitHub (renvoie vers SECURITE.md).
+9. `404.html` aux couleurs de CourtUp (au lieu de la page grise de GitHub Pages) et message `<noscript>`.
+10. Manifeste PWA : identifiant, catégories (sports, social), mode d'affichage de repli.
+
 # CourtUp v13.7.1
 
 **Son de l'intro**
