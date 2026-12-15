@@ -1,3 +1,12 @@
+# CourtUp v13.7
+
+**Nouvelle intro de lancement : film 4K**
+- Mise en scène réalisée image par image (60 i/s, flou de mouvement cinéma, 4K 2160×3840) : projecteur qui s'allume, cible dessinée comme un plan d'ingénieur (cotes en mètres), ballon 3D en cuir grainé qui rebondit sur un parquet verni (reflets, ombre de contact, onde de choc, étincelles, poussière), logo CourtUp en relief avec éclat de lumière.
+- Fichiers : `assets/intro-4k.mp4` (6 Mo, écrans haute densité) et `assets/intro-1080.mp4` (2,5 Mo). Lue depuis le cache de l'appareil : aucune attente.
+- Premier lancement : l'ancienne intro WebGL joue et le film se télécharge en arrière-plan (Wi-Fi/données non limitées) ; dès le lancement suivant, le film est joué. Ordinateur / paysage, « réduire les animations », économiseur de données ou erreur de lecture : retour automatique à l'intro WebGL.
+- Relancement rapide (moins de 10 min) : seule la fin du film est jouée (2,3 s).
+- Sources du film (non incluses) : moteur de rendu HTML/canvas, reproductible.
+
 # CourtUp v13.6
 
 **Fluidité — v13.6**

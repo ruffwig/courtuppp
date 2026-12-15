@@ -45,6 +45,7 @@
 
   if (RM) { root.classList.add('intro-static'); return; }
 
+  function legacy() {
   let acc = [1, 0.42, 0];
   try { const a = (localStorage.getItem('cu_accent') || '').replace('#', ''); if (/^[0-9a-f]{6}$/i.test(a)) acc = [0, 2, 4].map(i => parseInt(a.substr(i, 2), 16) / 255); } catch (e) {}
   const cfg = { startAbs: START, short: SHORT, acc, dpr: Math.min(window.devicePixelRatio || 1, 2), w: innerWidth, h: innerHeight };
@@ -100,6 +101,55 @@ self.onmessage = e => {
     addEventListener('resize', () => R && R.resize(innerWidth, innerHeight));
     document.addEventListener('visibilitychange', () => { cancelAnimationFrame(raf); if (!document.hidden && !done) raf = requestAnimationFrame(loop); });
   } catch (e) { console.warn('[intro]', e); fail(); }
+  }
+
+
+  /* ══════════ Film d'intro (vidéo 4K préparée image par image : ballon 3D, parquet, rebonds, logo) ══════════
+     Lecture depuis le cache de l'appareil (aucune attente réseau). Au tout premier lancement, l'intro WebGL joue,
+     et la vidéo se télécharge discrètement en arrière-plan pour les lancements suivants.
+     Écrans en portrait seulement (ordinateur / paysage : intro WebGL). Toute erreur → retour à l'intro WebGL. */
+  const FILM_CACHE = 'cu-intro', FILM_FLAG = 'cu_film', FILM_V = '1';
+  const portrait = innerHeight / Math.max(1, innerWidth) >= 1.25;
+  function filmSrc() {
+    const c = navigator.connection || {}, px = Math.min(screen.width, screen.height) * (devicePixelRatio || 1);
+    const slow = c.saveData || /(^|-)(2g|3g)$/.test(c.effectiveType || '');
+    return !slow && px >= 1500 ? './assets/intro-4k.mp4' : './assets/intro-1080.mp4';
+  }
+  async function playFilm() {
+    const cache = await caches.open(FILM_CACHE), hit = await cache.match(filmSrc());
+    if (!hit) throw new Error('pas en cache');
+    const url = URL.createObjectURL(await hit.blob());
+    const v = document.createElement('video');
+    v.className = 'intro-film'; v.muted = v.defaultMuted = true; v.playsInline = true; v.preload = 'auto'; v.disablePictureInPicture = true;
+    v.setAttribute('playsinline', ''); v.setAttribute('muted', ''); v.src = url;
+    brand.remove(); root.insertBefore(v, root.firstChild);
+    if (SHORT) v.addEventListener('loadedmetadata', () => { try { v.currentTime = 2.0; } catch (e) {} }, { once: true });
+    MIN = SHORT ? 2300 : 4300;
+    await new Promise((ok, ko) => {
+      v.addEventListener('playing', ok, { once: true });
+      v.addEventListener('error', () => ko(new Error('lecture')), { once: true });
+      v.play().catch(ko);
+      setTimeout(() => ko(new Error('trop lent')), 2500);
+    });
+    setTimeout(() => { try { v.pause(); URL.revokeObjectURL(url); } catch (e) {} }, 15000 + 1500);
+    root.classList.add('intro-vid');
+  }
+  function warmFilm() {
+    const c = navigator.connection || {};
+    if (!portrait || c.saveData || !('caches' in window) || navigator.onLine === false) return;
+    const go = () => setTimeout(async () => {
+      try {
+        const src = filmSrc(), cache = await caches.open(FILM_CACHE);
+        if (!(await cache.match(src))) { const r = await fetch(src); if (!r.ok) return; await cache.put(src, r); }
+        localStorage.setItem(FILM_FLAG, FILM_V);
+      } catch (e) {}
+    }, 6000);
+    document.readyState === 'complete' ? go() : addEventListener('load', go, { once: true });
+  }
+  let filmFlag = ''; try { filmFlag = localStorage.getItem(FILM_FLAG) || ''; } catch (e) {}
+  if (portrait && filmFlag === FILM_V) {
+    playFilm().catch(e => { console.warn('[intro film]', e); try { localStorage.removeItem(FILM_FLAG); } catch (_) {} document.querySelectorAll('#splash video.intro-film').forEach(v => v.remove()); root.appendChild(brand); legacy(); warmFilm(); });
+  } else { legacy(); warmFilm(); }
 
   /* ══════════ Moteur de rendu (autonome : il est copié tel quel dans le worker) ══════════ */
   function RENDERER() {
