@@ -1,3 +1,9 @@
+# CourtUp v13.5.1
+
+**Connexion même sans email validé**
+- L'écran « Valide ton email » a un nouveau bouton « Continuer sans valider (lecture seule) » : on entre dans l'app, on peut tout regarder, mais pas publier (les règles Firebase l'exigent toujours). Un message le rappelle.
+- Les emails de validation restent à fiabiliser avec outils/mailer.
+
 # CourtUp v13.5
 
 **Finitions graphiques — v13.5**

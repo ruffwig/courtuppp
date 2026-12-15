@@ -235,6 +235,14 @@ A.verifyResend = el => {
   if (left > 0) return toast(`Un email vient de partir : attends ${Math.ceil(left / 1000)} s et regarde aussi dans les spams`, '⏳');
   el.disabled = true; sendVerify(u, false).finally(resendTimer);
 };
+// accès en lecture seule sans valider l'email (les règles Firebase refusent toujours toute publication tant qu'il n'est pas validé)
+A.verifySkip = () => {
+  const u = auth.currentUser; if (!u) return;
+  clearTimeout(verifyPoll); clearInterval(resendTick);
+  lsSet('cu_skip_verify_' + u.uid, Date.now());
+  $('#auth-verify').classList.add('hidden'); $$('#auth .auth-card:not(.auth-verify)').forEach(c => c.classList.remove('hidden'));
+  onAuth(u);
+};
 A.verifyLogout = async () => { clearTimeout(verifyPoll); await auth.signOut(); location.reload(); };
 
 A.forgotPassword = async () => {
@@ -316,7 +324,9 @@ function onAuth(user) {
   if (!user) return showAuth();
   // plus de visite sans compte : les anciennes sessions invité sont fermées
   if (user.isAnonymous) { lsSet('cu_open_signup', true); auth.signOut().then(() => showAuth('Le mode visiteur a disparu : crée ton compte en 30 secondes (ou continue avec Google / Apple).')); return; }
-  if (needsVerify(user)) return showVerify(user);
+  const skipped = lsGet('cu_skip_verify_' + user.uid, 0);
+  if (needsVerify(user) && !skipped) return showVerify(user);
+  if (needsVerify(user) && skipped) setTimeout(() => toast('Email non validé : tu peux regarder, mais pas publier. Valide-le pour publier.', 'ℹ️'), 2500);
   S.uid = user.uid;
   S.email = user.email || '';
   S.isGuest = user.isAnonymous;
