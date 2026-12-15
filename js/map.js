@@ -328,7 +328,7 @@ function renderMiniMap() {
   list.innerHTML = near.length ? near.map(([d, t]) => {
     const n = playersAt(t).length, r = courtRating(t);
     return `<button class="hc-card" data-act="hcCourt" data-id="${esc(t.id)}"><img src="${esc(courtImg(t))}" alt="" loading="lazy" data-fb="court"><div><b>${esc(t.name || 'Terrain')}</b><small>${fmtDist(d)}${n ? ` · <span class="hc-n">${n} sur place</span>` : r.n ? ` · ★ ${r.avg.toFixed(1).replace('.', ',')}` : ''}</small></div></button>`;
-  }).join('') : courtsLoading ? `<div class="hc-skel"><i></i><i></i><i></i></div>` : `<div class="hc-empty">${S.coords ? 'Aucun terrain connu à moins de 15 km.' : 'Active ta position pour voir les terrains autour de toi.'} <button class="link-btn" data-act="openFullMap" data-focus="add">Ajouter un terrain</button></div>`;
+  }).join('') : courtsLoading ? `<div class="hc-skel"><i></i><i></i><i></i></div>` : `<div class="hc-empty">${S.coords ? 'Aucun terrain connu à moins de 15 km.' : 'Active ta position pour voir les terrains autour de toi.'}<div class="hc-empty-btns">${S.coords ? '' : '<button class="btn btn-ball btn-sm" data-act="locateMe"><i class="fa-solid fa-location-crosshairs"></i> Activer ma position</button>'}<button class="btn btn-ghost btn-sm" data-act="openFullMap" data-focus="add"><i class="fa-solid fa-plus"></i> Ajouter un terrain</button></div></div>`;
 }
 const renderMiniMapSoon = debounce(() => { if (S.view === 'home') renderMiniMap(); }, 250);
 A.hcCourt = (el, e) => { e && e.stopPropagation(); openCourtById(el.dataset.id); };
@@ -491,7 +491,7 @@ function fillCourtSheet(t) {
     </div>
     <div class="pop-title"><div><h2>${esc(t.name || 'Terrain')}</h2><div class="pop-addr"><i class="fa-solid fa-location-dot"></i><span id="pop-addr-txt">${esc(t.address || lsGet('cu_addr_' + t.id, '') || (courtDist(t) != null ? 'À ' + fmtDist(courtDist(t)) + ' de toi' : 'Adresse…'))}</span></div></div>
       <button class="pop-iconbtn ${saved ? 'on' : ''}" data-act="courtSave" data-id="${esc(t.id)}" aria-label="Enregistrer"><i class="fa-${saved ? 'solid' : 'regular'} fa-bookmark"></i></button>
-      <button class="pop-iconbtn" data-act="courtShare" data-id="${esc(t.id)}" aria-label="Partager"><i class="fa-solid fa-share-nodes"></i></button></div>
+      <button class="pop-iconbtn" data-act="courtQR" data-id="${esc(t.id)}" aria-label="QR code du terrain"><i class="fa-solid fa-qrcode"></i></button><button class="pop-iconbtn" data-act="courtShare" data-id="${esc(t.id)}" aria-label="Partager"><i class="fa-solid fa-share-nodes"></i></button></div>
     <div class="pop-rating"><b>${r.n ? r.avg.toFixed(1).replace('.', ',') : '—'}</b><span class="stars-ro">${starsRO(r.avg)}</span><span>(${r.n ? plural(r.n, 'avis', 'avis') : 'aucun avis'})</span></div>
     <div class="pop-tiles">
       <div class="pop-tile"><span class="pt-dot" style="background:${oc}"></span><div><b>${ol}</b><small>${esc(os)}</small></div></div>
@@ -608,6 +608,7 @@ A.courtChat = el => { const t = courtById(el.dataset.id); openCourtChat(t.id, t.
 A.courtMatch = el => { const t = courtById(el.dataset.id); courtSheet && courtSheet.close(); setTimeout(() => openCreateMatch({ loc: t.name, courtId: t.id }), 150); };
 A.courtPost = el => { const t = courtById(el.dataset.id); courtSheet && courtSheet.close(); openComposer({ type: 'court', text: `📍 ${t.name} `, courtId: t.id, courtName: t.name }); };
 A.courtReport = el => { const t = courtById(el.dataset.id); report('court', t.id, t.name); };
+A.courtQR = el => { const t = courtById(el.dataset.id); if (t) need('qr').then(() => openQR({ title: t.name || 'Terrain', sub: 'Scanne pour ouvrir ce terrain dans CourtUp', url: `${location.origin}${location.pathname}?t=${encodeURIComponent(t.id)}`, file: 'courtup-terrain' })).catch(e => toastErr('QR indisponible', e)); };
 A.courtShare = async el => {
   const t = courtById(el.dataset.id);
   const url = `${location.origin}${location.pathname}?t=${encodeURIComponent(t.id)}`;

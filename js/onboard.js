@@ -43,6 +43,7 @@ function openOnboarding() {
       <div class="onb-hero"><i class="fa-solid fa-bell"></i></div>
       <h1>Reste dans le jeu</h1><p>Sois prévenu quand un ami publie, quand un match se remplit ou quand quelqu'un t'écrit.</p>
       <button class="btn btn-ghost btn-block" data-onb="notif" ${'Notification' in window && Notification.permission === 'granted' ? 'disabled' : ''}><i class="fa-regular fa-bell"></i> ${'Notification' in window && Notification.permission === 'granted' ? 'Notifications activées' : 'Activer les notifications'}</button>
+      <button class="btn btn-ghost btn-block" data-onb="invite" style="margin-top:10px"><i class="fa-solid fa-user-plus"></i> Inviter un pote</button>
       ${typeof canInstall === 'function' && canInstall() ? `<button class="btn btn-ghost btn-block" data-onb="install" style="margin-top:10px"><i class="fa-solid fa-mobile-screen"></i> Installer l'app sur mon téléphone</button>` : ''}`;
     el.innerHTML = `<div class="onb-card">
       <div class="onb-top">${dots()}<button class="link-btn" data-onb="skip">Passer</button></div>
@@ -87,6 +88,7 @@ function openOnboarding() {
     }
     if (k === 'notif') { try { const p = await Notification.requestPermission(); if (p === 'granted') { b.disabled = true; b.innerHTML = '<i class="fa-solid fa-check"></i> Notifications activées'; } } catch (_) {} return; }
     if (k === 'install') return A.installApp();
+    if (k === 'invite') return A.inviteFriends();
     if (k === 'next') {
       if (st.step === 0 && st.city && !st.center) {
         try { const r = await (await fetch(`https://geo.api.gouv.fr/communes?nom=${encodeURIComponent(st.city)}&fields=nom,centre&boost=population&limit=1`)).json(); if (r[0]) { st.center = { lat: r[0].centre.coordinates[1], lng: r[0].centre.coordinates[0] }; await loadCourtsAround(st.center.lat, st.center.lng, .12).catch(() => {}); } } catch (_) {}

@@ -144,6 +144,12 @@ function checkReminders() {
     toast(body, '⏰');
     if (document.hidden && 'Notification' in window && Notification.permission === 'granted') { try { new Notification('Rappel de match', { body, tag: 'match-' + m.id, icon: './icons/icon-192.png' }); } catch (e) {} }
   }
+  if (mins <= 1440 && mins > 60 && !reminded.has(m.id + ':d')) {   // rappel la veille (dans les 24 h)
+    reminded.add(m.id + ':d'); lsSet('cu_remind', [...reminded].slice(-50));
+    const body = `Demain · « ${m.title || 'Ton match'} » ${whenLabel(m).toLowerCase()} · ${m.loc || ''}`;
+    toast(body, '📅');
+    if (document.hidden && 'Notification' in window && Notification.permission === 'granted') { try { new Notification('Match à venir', { body, tag: 'matchd-' + m.id, icon: './icons/icon-192.png' }); } catch (e) {} }
+  }
   if (typeof renderHub === 'function' && S.view === 'home') renderHub();
 }
 setInterval(checkReminders, 60000);

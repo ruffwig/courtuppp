@@ -1,3 +1,12 @@
+# CourtUp v13.10
+
+**Les 5 améliorations de la liste**
+1. Fin de l'accueil (onboarding) : bouton « Inviter un pote ».
+2. Accueil sans position : bouton « Activer ma position » et « Ajouter un terrain » bien visibles.
+3. Fiche terrain : bouton QR code (carte à télécharger, imprimer ou partager), générée dans l'app sans service externe.
+4. Réglages : « Mon QR code » ; scanner ouvre ton profil (`?u=`).
+5. Rappel de match la veille (en plus du rappel 1 h avant).
+
 # CourtUp v13.9.1
 
 **QR codes par terrain**

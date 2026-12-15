@@ -279,6 +279,7 @@ function updateMyAvatarEverywhere() {
   renderHero(); renderStories();
 }
 
+A.myQR = () => need('qr').then(() => openQR({ title: S.name || 'Mon profil', sub: 'Scanne pour voir mon profil CourtUp', url: `${location.origin}${location.pathname}?u=${encodeURIComponent(S.uid)}`, file: 'courtup-profil' })).catch(e => toastErr('QR indisponible', e));
 A.editProfile = () => {
   if (!requireAccount('modifier ton profil')) return;
   const me = S.playersById[S.uid] || S.me || {};
@@ -327,7 +328,7 @@ function renderSettings() {
   root.innerHTML = `
     <div class="page-head"><button class="icon-btn" data-act="back" aria-label="Retour"><i class="fa-solid fa-arrow-left"></i></button><h1>Réglages</h1></div>
     <div class="set-group"><button class="set-row" data-act="go" data-view="profile">${avatar(S.name, S.avatar, S.uid, 'av-44')}<span>${esc(S.name)}<small>${S.isGuest ? 'Visiteur' : esc(masked)}</small></span><i class="fa-solid fa-chevron-right"></i></button>
-      ${S.isGuest ? '' : `<button class="set-row" data-act="editProfile"><span class="si" style="background:var(--court)"><i class="fa-solid fa-pen"></i></span><span>Modifier le profil</span><i class="fa-solid fa-chevron-right"></i></button>`}</div>
+      ${S.isGuest ? '' : `<button class="set-row" data-act="myQR"><span class="si" style="background:var(--court)"><i class="fa-solid fa-qrcode"></i></span><span>Mon QR code<small>Pour qu'on t'ajoute en un scan</small></span><i class="fa-solid fa-chevron-right"></i></button><button class="set-row" data-act="editProfile"><span class="si" style="background:var(--court)"><i class="fa-solid fa-pen"></i></span><span>Modifier le profil</span><i class="fa-solid fa-chevron-right"></i></button>`}</div>
     <div class="set-title">Apparence</div>
     <div class="set-group">
       <div style="padding:14px 16px 6px"><div class="seg" id="theme-seg" style="margin:0">${[['dark', 'Sombre'], ['light', 'Clair'], ['auto', 'Auto']].map(([k, l]) => `<button class="seg-btn ${theme === k ? 'active' : ''}" data-act="setTheme" data-t="${k}">${l}</button>`).join('')}<span class="seg-ink"></span></div></div>
