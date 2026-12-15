@@ -1,3 +1,11 @@
+# CourtUp — mise à jour référencement (après v13.4)
+
+**Aucun changement de code de l'app.**
+- Partage et référencement : balises Open Graph / Twitter et lien canonique dans `index.html`, `robots.txt` et `sitemap.xml` (accueil + pages légales).
+- Nouveau `native/FICHE-STORE.md` : brouillon de fiche App Store / Google Play (titre, sous-titre, mots-clés, descriptions), limites de caractères vérifiées.
+- Nouveau `.agents/product-marketing.md` : contexte marketing utilisé par les skills marketing.
+- 62 skills Claude ajoutés dans `.claude/skills/` (marketing, design, vidéo).
+
 # CourtUp v13.4
 
 **Emails plus faciles à trouver — v13.4**
