@@ -815,3 +815,19 @@ h1,h2,h3,.toast,.auth-verify p,.muted-sm{text-wrap:balance}
 }
 
 .hub-empty-btns{display:flex;flex-wrap:wrap;gap:8px;justify-content:flex-start;margin-top:4px}
+
+/* ===== v13.9 — revue design (contrastes WCAG AA, zones tactiles, focus) ===== */
+/* texte secondaire « faint » : 3.9:1 -> 5.2:1 (sombre) et 2.8:1 -> 5:1 (clair) */
+[data-theme="dark"]{--faint:#8C8C8C}
+[data-theme="light"]{--faint:#6F6F6F;--ball:#C94F00;--ball-2:#AD4400;--court:#BF4D00}
+::placeholder{color:var(--faint);opacity:1}
+/* boutons orange : texte blanc lisible (le dégradé reste orange vif, un peu plus profond) */
+.btn-ball,.btn-court{color:#fff}
+[data-theme="dark"] .btn-ball{background-image:linear-gradient(180deg,#F26200 0%,#DB5500 55%,#C94F00 100%)}
+.btn-ball{font-weight:700;text-shadow:0 1px 0 rgba(0,0,0,.18)}
+/* zones tactiles >= 44px sans changer le dessin */
+.icon-btn,.btn-sm,.btn-xs,.comm-pill{position:relative}
+.icon-btn::after,.btn-sm::after,.btn-xs::after,.comm-pill::after{content:"";position:absolute;left:50%;top:50%;width:max(100%,44px);height:max(100%,44px);transform:translate(-50%,-50%)}
+/* focus clavier bien visible */
+:focus-visible{outline:2px solid var(--ball);outline-offset:3px}
+[data-theme="dark"] :focus-visible{outline-color:#FF8A3D}

@@ -1,3 +1,12 @@
+# CourtUp v13.9
+
+**Revue du design (accessibilité et lisibilité)**
+- Textes secondaires (dates, placeholders, sous-titres) : contraste porté de 3,9:1 à 5,2:1 en thème sombre et de 2,8:1 à 5:1 en thème clair (norme WCAG AA : 4,5:1).
+- Boutons orange : dégradé légèrement plus profond et texte en gras pour que le blanc reste lisible (2,9:1 -> 3,5 à 4,5:1 selon la zone).
+- Thème clair : orange un peu plus profond (#C94F00) pour les liens et textes orange (3,5:1 -> 4,6:1).
+- Zones tactiles de 44 px minimum pour boutons-icônes, petits boutons et pastilles, sans changer le dessin.
+- Anneau de focus clavier plus visible.
+
 # CourtUp v13.8.1
 
 **Faire vivre la carte : invitation, affiche, plan de lancement**
