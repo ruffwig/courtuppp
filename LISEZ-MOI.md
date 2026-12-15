@@ -1,3 +1,10 @@
+# CourtUp v13.6
+
+**Fluidité — v13.6**
+- Démarrage plus rapide : les fichiers JS/CSS versionnés (`?v=…`) sont servis depuis le cache de l'appareil sans interroger le réseau à chaque ouverture. **À chaque modification de ces fichiers, changer le numéro de version** (index.html, action.html, sw.js) pour que les téléphones rechargent.
+- Défilement plus léger : flou des barres et fenêtres réduit (22 px au lieu de 30 px), plus de flou sur le voile derrière les fenêtres, images décodées hors du fil principal.
+- Animations des puces et choix : seules les propriétés utiles sont animées (au lieu de « all »).
+
 # CourtUp v13.5.1
 
 **Connexion même sans email validé**

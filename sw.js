@@ -2,7 +2,7 @@
    - Pages et code : réseau d'abord (mises à jour immédiates), cache en secours hors ligne
    - Bibliothèques (Firebase, Leaflet, polices, icônes) : cache d'abord
    - Jamais en cache : tuiles de carte, données Firebase, API */
-const VERSION = 'courtup-v13.5.1';
+const VERSION = 'courtup-v13.6.0';
 const LIBS = VERSION + '-libs';
 const SHELL = [
   './', './index.html', './css/style.css', './css/glass.css', './manifest.json',
@@ -22,6 +22,11 @@ self.addEventListener('fetch', e => {
   const req = e.request;
   if (req.method !== 'GET') return;
   const url = new URL(req.url);
+  // fichiers JS/CSS versionnés (?v=x.y.z, le numéro change à chaque version) : cache d'abord = démarrage plus rapide
+  if (url.origin === self.location.origin && /\.(js|css)$/.test(url.pathname) && url.searchParams.has('v')) {
+    e.respondWith(caches.open(VERSION).then(c => c.match(req).then(hit => hit || fetch(req).then(res => { if (res.ok) c.put(req, res.clone()); return res; }))));
+    return;
+  }
   if (url.origin === self.location.origin && !LIB_RE.test(req.url)) {
     e.respondWith(fetch(req, { cache: 'no-cache' }).then(res => {
       if (res.ok && !url.pathname.endsWith('/action.html')) { const copy = res.clone(); caches.open(VERSION).then(c => c.put(req, copy)); }   // liens email : jamais en cache

@@ -39,6 +39,8 @@ const ON_INPUT = {};   // registre des saisies (id → handler)
 
 /* ───────── Petits utilitaires ───────── */
 const $ = (s, r = document) => r.querySelector(s);
+// images décodées hors du fil principal : défilement plus fluide
+new MutationObserver(ms => { for (const m of ms) for (const n of m.addedNodes) { if (n.nodeType !== 1) continue; if (n.tagName === 'IMG') n.decoding = 'async'; else if (n.querySelectorAll) n.querySelectorAll('img:not([decoding])').forEach(i => { i.decoding = 'async'; }); } }).observe(document.documentElement, { childList: true, subtree: true });
 const $$ = (s, r = document) => Array.from(r.querySelectorAll(s));
 const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const safeUrl = u => {

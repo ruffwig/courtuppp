@@ -11,8 +11,8 @@
   --logo:var(--font);
   --r-sheet:30px; --r-card:22px; --r-in:14px;
   --top-h:52px; --nav-h:64px;
-  --blur:blur(30px) saturate(190%);
-  --blur-soft:blur(18px) saturate(170%);
+  --blur:blur(22px) saturate(170%);
+  --blur-soft:blur(14px) saturate(160%);
   --ease:cubic-bezier(.25,.9,.3,1); --spring:cubic-bezier(.32,1.4,.5,1);
 }
 [data-theme="dark"]{
@@ -172,7 +172,7 @@ body[data-view="shorts"] #nav{--glass:rgba(20,20,22,.5);--muted:rgba(235,235,245
 .live-banner{border-radius:20px;border:.5px solid var(--line)}
 
 /* ───────── Feuilles & dialogues : verre épais ───────── */
-.scrim{background:rgba(0,0,0,.32);-webkit-backdrop-filter:blur(2px);backdrop-filter:blur(2px)}
+.scrim{background:rgba(0,0,0,.36)}
 .sheet,[data-theme="dark"] .sheet{background:var(--glass-strong);-webkit-backdrop-filter:var(--blur);backdrop-filter:var(--blur);border:.5px solid var(--line-2);border-bottom:0;box-shadow:var(--hl),0 -20px 60px -30px rgba(0,0,0,.5)}
 [data-theme="dark"] .sheet,[data-theme="dark"] .dialog{--glass-strong:rgba(30,30,32,.78)}
 .sheet-grab{width:36px;height:5px;background:var(--line-2)}
