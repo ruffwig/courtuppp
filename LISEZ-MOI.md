@@ -1,3 +1,9 @@
+# CourtUp v13.7.1
+
+**Son de l'intro**
+- Le film d'intro a maintenant sa bande-son (conçue pour suivre exactement les rebonds du ballon) : relais des projecteurs, balayage du plan, chute du ballon, impacts (grave, cuir, bois, onde de choc, étincelles), lettres du logo, accord final.
+- Le son se joue si le navigateur l'autorise (app installée, ou site déjà utilisé) ; sinon l'intro reste muette, comme avant (iPhone : il faut généralement un geste de l'utilisateur, donc muette). Pour le couper : `localStorage.setItem('cu_intro_sound','0')`.
+
 # CourtUp v13.7
 
 **Nouvelle intro de lancement : film 4K**

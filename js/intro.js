@@ -120,15 +120,18 @@ self.onmessage = e => {
     if (!hit) throw new Error('pas en cache');
     const url = URL.createObjectURL(await hit.blob());
     const v = document.createElement('video');
-    v.className = 'intro-film'; v.muted = v.defaultMuted = true; v.playsInline = true; v.preload = 'auto'; v.disablePictureInPicture = true;
-    v.setAttribute('playsinline', ''); v.setAttribute('muted', ''); v.src = url;
+    v.className = 'intro-film'; v.playsInline = true; v.preload = 'auto'; v.disablePictureInPicture = true; v.volume = 0.9;
+    v.setAttribute('playsinline', ''); v.src = url;
+    // son : essayé d'abord ; si le navigateur le refuse (pas de geste de l'utilisateur), lecture muette.  Désactivable : localStorage cu_intro_sound = '0'
+    let wantSound = true; try { wantSound = localStorage.getItem('cu_intro_sound') !== '0'; } catch (e) {}
+    v.muted = !wantSound;
     brand.remove(); root.insertBefore(v, root.firstChild);
     if (SHORT) v.addEventListener('loadedmetadata', () => { try { v.currentTime = 2.0; } catch (e) {} }, { once: true });
     MIN = SHORT ? 2300 : 4300;
     await new Promise((ok, ko) => {
       v.addEventListener('playing', ok, { once: true });
       v.addEventListener('error', () => ko(new Error('lecture')), { once: true });
-      v.play().catch(ko);
+      v.play().catch(err => { if (!v.muted) { v.muted = true; v.play().catch(ko); } else ko(err); });
       setTimeout(() => ko(new Error('trop lent')), 2500);
     });
     setTimeout(() => { try { v.pause(); URL.revokeObjectURL(url); } catch (e) {} }, 15000 + 1500);
