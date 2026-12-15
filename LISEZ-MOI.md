@@ -1,3 +1,10 @@
+# CourtUp v13.8.1
+
+**Faire vivre la carte : invitation, affiche, plan de lancement**
+- Accueil : quand personne n'est sur les terrains, le bouton **« Inviter un pote »** (partage du lien de l'app) s'affiche à côté de « Trouver un terrain ».
+- `outils/affiches/` : affiche A4 « Ici, on joue » avec QR code vers l'app (PNG + PDF, lisible vérifié) et son générateur.
+- `outils/lancement/` : plan de lancement sur 30 jours (3 à 5 terrains, chiffres à suivre dans la console Firebase) et textes de posts prêts à publier.
+
 # CourtUp v13.8
 
 **10 améliorations de confort dans l'app**

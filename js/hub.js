@@ -68,7 +68,7 @@ function renderHub() {
         <img src="${esc(l.court ? courtImg(l.court) : COURT_IMG)}" alt="" loading="lazy" data-fb="court">
         <div class="live-info"><b>${esc(l.name)}</b><span class="live-n"><i></i>${plural(l.players.length, 'joueur')} en ce moment</span>
         <div class="stack">${l.players.slice(0, 4).map(p => avatar(p.name, p.avatarUrl, p.id)).join('')}</div></div></button>`).join('')
-      : `<div class="hub-empty"><b>Personne sur les terrains pour l'instant</b><span>Sois le premier : fais un check-in sur un terrain.</span><button class="btn btn-ball btn-sm" data-act="hubGo" data-k="near">Trouver un terrain</button></div>`}</div>
+      : `<div class="hub-empty"><b>Personne sur les terrains pour l'instant</b><span>Sois le premier : fais un check-in sur un terrain.</span><div class="hub-empty-btns"><button class="btn btn-ball btn-sm" data-act="hubGo" data-k="near">Trouver un terrain</button><button class="btn btn-ghost btn-sm" data-act="inviteFriends"><i class="fa-solid fa-user-plus"></i> Inviter un pote</button></div></div>`}</div>
     <div class="block-head"><h2>Défis de la semaine</h2><button class="link-btn" data-act="hubGo" data-k="challenges">Tous les défis</button></div>
     <div class="hub-ch">${chs.map(c => chRow(c, s)).join('')}</div>
     <button class="shop-banner" data-act="hubGo" data-k="shop"><div><em>Bientôt</em><b>La boutique CourtUp arrive</b><span>Maillots, ballons, sneakers… Sois prévenu en premier.</span></div><i class="fa-solid fa-bag-shopping"></i></button>
@@ -127,6 +127,14 @@ function listenCheckins() {
 
 /* ───────── Navigation des raccourcis ───────── */
 A.hubCourt = el => openCourtById(el.dataset.id);
+// invitation : plus il y a de joueurs, plus la carte est vivante
+A.inviteFriends = async () => {
+  const url = location.origin + location.pathname, text = 'Rejoins-moi sur CourtUp : trouve un terrain, lance un match, monte ta cote 🏀';
+  try {
+    if (navigator.share) await navigator.share({ title: 'CourtUp', text, url });
+    else { await navigator.clipboard.writeText(text + ' ' + url); toast("Lien d'invitation copié", '📋'); }
+  } catch (e) { /* partage annulé */ }
+};
 A.hubGo = el => {
   const k = el.dataset.k;
   if (k === 'matches') return go('matches');
