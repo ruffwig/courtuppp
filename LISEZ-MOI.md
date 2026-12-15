@@ -1,3 +1,11 @@
+# CourtUp v13.5
+
+**Finitions graphiques — v13.5**
+- Écran de connexion : accroche sur deux lignes équilibrées (plus de mot seul sur la dernière ligne), champs avec contour orange au focus.
+- Boutons orange : dégradé et reflet léger, survol sur ordinateur.
+- Animations des boutons coupées pour les personnes qui ont réduit les animations dans leur système.
+- Numéro de version des fichiers (cache de l'app) passé à 13.5.0.
+
 # CourtUp — mise à jour référencement (après v13.4)
 
 **Aucun changement de code de l'app.**
