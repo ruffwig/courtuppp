@@ -25,7 +25,7 @@ window.CU_CONFIG = {
   supportEmail: "courtupsocial@gmail.com",
   // Emails CourtUp (validation, mot de passe oublié) envoyés depuis courtupsocial@gmail.com avec le design CourtUp.
   // Colle ici l'adresse de l'application web Apps Script (voir outils/mailer/LISEZ-MOI.md). Vide = emails Firebase classiques.
-  mailerUrl: "",
+  mailerUrl: "https://script.google.com/macros/s/AKfycbwRJWAA1hlPQD0CbnYPcRzbnGWuNhwWFd4gt069BwezhfKStwvwattS_u7oVm8CjYCoyg/exec",
   // Appels : serveurs TURN (facultatif). Sans TURN, les appels marchent sur la plupart
   // des réseaux (wifi, 4G/5G) ; certains réseaux d'entreprise ou d'école les bloquent.
   // Exemple : [{ urls: "turn:turn.exemple.com:3478", username: "…", credential: "…" }]
