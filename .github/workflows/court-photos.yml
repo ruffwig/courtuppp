@@ -1,0 +1,27 @@
+# Photos libres (Wikimedia Commons) pour les terrains sans photo. Essai sur la branche claude/photos-terrains,
+# écriture quand le fichier .github/photos-mode contient « write ».
+name: Photos des terrains
+on:
+  push:
+    branches: [claude/photos-terrains]
+    paths: ['.github/scripts/court-photos.mjs', '.github/workflows/court-photos.yml', '.github/photos-mode']
+  workflow_dispatch:
+jobs:
+  photos:
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      - name: Clé
+        env: { SA: '${{ secrets.FIREBASE_SERVICE_ACCOUNT }}' }
+        run: printf '%s' "$SA" > "$RUNNER_TEMP/sa.json"
+      - name: Photos
+        env: { GOOGLE_APPLICATION_CREDENTIALS: '${{ runner.temp }}/sa.json' }
+        run: |
+          npm install --no-save --no-audit --no-fund google-auth-library@9 >/dev/null
+          MODE=$(cat .github/photos-mode 2>/dev/null || echo dry) node .github/scripts/court-photos.mjs
+      - name: Effacer la clé
+        if: always()
+        run: rm -f "$RUNNER_TEMP/sa.json"
