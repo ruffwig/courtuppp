@@ -1,0 +1,430 @@
+# Catalogue des skills de CourtUp
+416 skills dans `.claude/skills/`, plus ceux des plugins (design:*, engineering:*, marketing-pro, design-pro, video-pro, dev-pro). Charger avec l'outil Skill, seulement ceux utiles à la tâche.
+
+## Marketing, SEO, lancement (53)
+- `ab-testing` — When the user wants to plan, run, or read A/B tests, or asks a judgement call on one: is the result 
+- `ad-creative` — When the user wants to write or judge ad creative, or asks which ad, hook, or angle to run or kill: 
+- `ads` — When the user wants to plan, run, or fix paid ads on Google, Meta, and LinkedIn, or asks a judgement
+- `ai-seo` — When the user wants to get cited and recommended in AI answers (ChatGPT, Perplexity, AI Overviews), 
+- `analytics` — When the user wants to set up or audit analytics, or asks whether a metric or number is calculated r
+- `aso` — When the user wants to audit or optimize an App Store or Google Play listing, or asks which title, k
+- `attribution` — When the user wants to work out which marketing drives revenue, or asks whether a channel is really 
+- `churn-prevention` — When the user wants to reduce churn, or asks why customers cancel, whether to offer a discount or pa
+- `co-marketing` — When the user wants co-marketing partners or joint campaigns, or asks whether a partner fits, a size
+- `cold-email` — When the user wants to write or run B2B cold outbound, or asks whether an opener, reason to reach ou
+- `community-marketing` — When the user wants to build or grow an online community, or asks whether a community is worth it, w
+- `competitor-profiling` — When the user wants to research competitors into dated profiles, or asks what a rival charges, claim
+- `competitors` — When the user wants to create or audit comparison and alternative pages ('X vs Y', 'X alternative', 
+- `content-strategy` — When the user wants to plan content, or asks which topic or piece to prioritize, what to write about
+- `conversion-tracking` — When the user wants to set up, audit, or fix conversion tracking to Google Ads, Meta, GA4, LinkedIn,
+- `copy-editing` — When the user wants to edit, tighten, proofread, or refresh existing copy, or asks whether to keep, 
+- `copywriting` — When the user wants to write or rewrite page copy (homepage, landing, pricing, feature), or asks whi
+- `cro` — When the user wants more conversions from a page or form, or asks why a page isn't converting, what 
+- `customer-research` — When the user wants to run or synthesize customer research, or asks what customer quotes, reviews, o
+- `directory-submissions` — When the user wants to list a product in startup, SaaS, AI, MCP, and review directories, or asks whi
+- `emails` — When the user wants to create or improve automated email sequences, or asks what to send, when, or w
+- `events` — When the user wants to plan, run, sponsor, or speak at events, or asks whether an event or booth is 
+- `free-tools` — When the user wants to plan or build a free tool as marketing, or asks whether a tool idea is worth 
+- `image` — When the user wants to create, generate, edit, or optimize marketing images, or asks which approach 
+- `influencer-marketing` — When the user wants creator, influencer, or ambassador partnerships, or asks which creators fit, wha
+- `launch` — When the user wants to plan a product or feature launch, or asks whether it's ready, when to announc
+- `lead-magnets` — When the user wants to plan or improve a lead magnet, or asks what to give away for emails or how mu
+- `link-building` — When the user wants backlinks and mentions that lift rankings and AI citations, or asks how to get s
+- `marketing-council` — When the user wants several expert takes on a marketing decision, or asks what a famous marketer wou
+- `marketing-ideas` — When the user wants marketing ideas or growth tactics for a software product, or asks what to try to
+- `marketing-loops` — When the user wants a recurring marketing job an AI agent runs on a cadence or trigger, or asks what
+- `marketing-plan` — When the user wants a full marketing or go-to-market plan for a client, an advised company, or their
+- `marketing-psychology` — When the user wants to apply psychology to marketing, or asks why buyers behave or value things as t
+- `offers` — When the user wants to design or improve the offer itself, or asks why it isn't selling or how to ad
+- `onboarding` — When the user wants better onboarding and activation, or asks why new users don't stick or what the 
+- `paywalls` — When the user wants to create or improve in-app paywalls and upgrade moments, or asks when or how ha
+- `popups` — When the user wants to create or improve popups, modals, slide-ins, sticky bars, and banners, or ask
+- `pricing` — When the user wants to set pricing and packaging, or asks what to charge, whether to raise prices, o
+- `product-marketing` — When the user wants to create or update the product marketing context doc (.agents/product-marketing
+- `programmatic-seo` — When the user wants SEO pages at scale from templates and data, or asks whether a page set will rank
+- `prospecting` — When the user wants to find and qualify prospects for outbound, or asks who to target first, which s
+- `public-relations` — When the user wants press and media coverage, or asks what to say to a reporter, whether a story is 
+- `referrals` — When the user wants referral and affiliate programs or word of mouth, or asks what to reward, how mu
+- `reverse-engineer-marketing` — When the user wants to know how another company grew and what to copy, or asks what a competitor did
+- `revops` — When the user wants to design revenue operations, or asks when a lead is ready for sales or why sale
+- `sales-enablement` — When the user wants sales collateral, or asks what to give a champion or rep, or how to answer an ob
+- `schema` — When the user wants to add, fix, or validate schema markup (JSON-LD), or asks which type fits a page
+- `seo-audit` — When the user wants to audit or diagnose SEO, or asks why traffic dropped, a page won't rank, or whe
+- `signup` — When the user wants better signup, registration, and trial start flows, or asks which fields or step
+- `site-architecture` — When the user wants to plan or restructure a website, or asks which pages they need or where somethi
+- `sms` — When the user wants SMS, MMS, or WhatsApp marketing, or asks whether texting is worth it or a messag
+- `social` — When the user wants organic social content for LinkedIn, X, Instagram, TikTok, or Facebook, or asks 
+- `video` — When the user wants to create video with AI tools or code, or asks which approach to use (screen rec
+
+## Design / UI / accessibilité (7)
+- `ux-banner-design` — Design banners for social media, ads, website heroes, creative assets, and print. Multiple art direc
+- `ux-brand` — Brand voice, visual identity, messaging frameworks, asset management, brand consistency. Activate fo
+- `ux-design` — Comprehensive design skill: brand identity, design tokens, UI styling, logo generation (55 styles, G
+- `ux-design-system` — Token architecture, component specifications, and slide generation. Three-layer tokens (primitive→se
+- `ux-slides` — Create strategic HTML presentations with Chart.js, design tokens, responsive layouts, copywriting fo
+- `ux-ui-styling` — Create beautiful, accessible user interfaces with shadcn/ui components (built on Radix UI + Tailwind
+- `ux-ui-ux-pro-max` — UI/UX design intelligence for web, mobile, and desktop. This skill should be used when designing, bu
+
+## Vidéo, animation, média (18)
+- `claude-real-video` — Watch a video for the user. Use when the user shares a video URL (YouTube etc.) or local video file 
+- `hf-agent-wrapped` — Make a personal Wrapped video from local agent history, memories or supplied notes. Use for “make my
+- `hf-captions-overlay` — Overlay doctrine for captions in HyperFrames videos — the caption MODEL (drop / rail / embed) and th
+- `hf-changelog-video` — Turn a weekly changelog .md into a finished branded changelog video (square 1080, ~45-60s, Annie VO,
+- `hf-cut-the-curve` — The technique catalog: five velocity-matched SEAMS (zoom-through, INVERSE zoom-through, cut-the-curv
+- `hf-figma` — Bring Figma into a HyperFrames video - rendered assets, brand tokens, components, storyboard frames 
+- `hf-motion-doctrine` — GATEWAY — load FIRST before composing any HyperFrames animation or video. The high-level motion law 
+- `hf-oversized-cursor` — House-style oversized macOS cursor technique for HyperFrames launch videos. Load whenever a scene in
+- `hf-seam-craft` — Render-correctness doctrine for scene-to-scene seams in HyperFrames launch videos — the prerequisite
+- `hyperframes` — Read first to make, edit, animate or render any video with HyperFrames (HTML rendered to video), inc
+- `hyperframes-cli` — HyperFrames CLI - scaffold, check frames, edit timelines, preview, render, share and project history
+- `hyperframes-registry` — About 450 ready-made HyperFrames blocks and components installed as editable source - transitions, o
+- `media-use` — Get or make any media for a HyperFrames video - music, sound effects, images, icons, logos, voiceove
+- `remotion-to-hyperframes` — Bring existing video code or footage into HyperFrames and verify it frame by frame against the origi
+- `reverse-any-video` — Rebuild any video file as an editable HyperFrames project - motion graphics, talking heads, live act
+- `slideshow` — Build a HyperFrames slideshow to present live - slides, fragment reveals, branching hotspots and pre
+- `style-sampling` — Make a new episode in a proven video style - Collage Explainer, Finance Explainer, Animated Science 
+- `watch` — Watch a video (URL or local path). Downloads with yt-dlp, extracts auto-scaled frames with ffmpeg, p
+
+## Code, qualité, sécurité, tests (38)
+- `adr-create` — Create a new Architecture Decision Record with sequential numbering and AgentDB registration
+- `adr-index` — Build or rebuild the ADR index + dependency graph by running scripts/import.mjs (handles v3-style an
+- `adr-reindex` — Reconcile the ADR index against a DELETED ADR file or relation line by dropping and rebuilding adr-p
+- `adr-review` — Review code changes against accepted ADRs for compliance violations
+- `adr-verify` — Read back adr-patterns + adr-edges namespaces, surface dangling refs / supersede cycles / Unknown st
+- `api-docs` — Generate API documentation from source code with JSDoc and OpenAPI support
+- `ddd-aggregate` — Scaffold an aggregate root with entity, value objects, repository interface, domain events, and test
+- `ddd-context` — Create and manage a DDD bounded context with standard directory structure. Use when starting a new s
+- `ddd-validate` — Validate domain boundaries -- detect cross-context import violations and aggregate invariant issues.
+- `dependency-check` — Scan project dependencies for known vulnerabilities and CVEs. Use when auditing third-party packages
+- `diff-analyze` — Analyze git diffs for risk scoring, reviewer recommendations, and change classification. Use when pr
+- `doc-gen` — Generate and maintain documentation with drift detection. Use when the user asks to write/update/ref
+- `fast-code-edits` — Apply code edits locally in milliseconds with no LLM call: deterministic codemods (var-to-const, rem
+- `git-workflow` — Advanced git workflows with branch management, conflict resolution, and PR lifecycle
+- `github-code-review` — Comprehensive GitHub code review with AI-powered swarm coordination
+- `injection-defense` — Screen untrusted text (web pages, issue bodies, tool output, other agents' messages) for prompt inje
+- `migrate-create` — Create a new sequentially numbered database migration with up/down SQL files
+- `migrate-validate` — Validate pending migrations for foreign key consistency, rollback safety, and best practices
+- `performance-analysis` — Performance profiling, benchmarking, and optimization.
+- `pii-detect` — Detect and flag personally identifiable information (PII) in text, code, and configurations. Use bef
+- `ponytail` — Lazy senior dev mode: the smallest change that fully solves the task, and a
+- `ponytail-audit` — Quality audit of a whole repo: bugs, security holes, what breaks under real
+- `ponytail-debt` — List every `shortcut:` comment (and older `ponytail:` ones) as a debt ledger. One-shot report,
+- `ponytail-gain` — Show ponytail's measured savings (code, cost, speed) from the benchmark.
+- `ponytail-help` — Quick reference for ponytail levels, skills and commands. One-shot display.
+- `ponytail-review` — Quality review of a change: is the logic right, is it safe, does it hold
+- `ponytail-task-to-pr` — Turns a task into a GitHub PR, then reviews and fixes it until nothing is
+- `safety-scan` — Scan inputs for prompt injection, unsafe content, and adversarial attacks using AIDefence. Use when 
+- `security-audit` — Security scanning and vulnerability detection.
+- `security-scan` — Run full security scans on the codebase using Ruflo security tools. Use when reviewing PRs for secur
+- `sparc-implement` — Run the SPARC Pseudocode and Architecture phases (2 and 3) — write algorithm pseudocode, design modu
+- `sparc-methodology` — |
+- `sparc-refine` — Run the SPARC Refinement and Completion phases — review code, improve test coverage, validate agains
+- `sparc-spec` — Run the SPARC Specification phase — gather requirements, define acceptance criteria, identify constr
+- `tdd-repair` — Test-Driven Repair: given a failing test, spawn a bounded headless `claude -p` (Read/Edit/Bash only,
+- `tdd-workflow` — TDD London School workflow -- mock-first, outside-in test development
+- `test-gaps` — Detect missing test coverage and generate test suggestions. Use when the user asks about coverage ga
+- `verification-quality` — |
+
+## Agents, swarms, mémoire, workflows (Ruflo) (269)
+- `AgentDB Advanced Features` — Master advanced AgentDB features including QUIC synchronization, multi-database management, custom d
+- `AgentDB Learning Plugins` — Create and train AI learning plugins with AgentDB's 9 reinforcement learning algorithms. Includes De
+- `AgentDB Memory Patterns` — Implement persistent memory patterns for AI agents using AgentDB. Includes session memory, long-term
+- `AgentDB Performance Optimization` — Optimize AgentDB performance with quantization (4-32x memory reduction), HNSW indexing (150x faster 
+- `AgentDB Vector Search` — Implement semantic vector search with AgentDB for intelligent document retrieval, similarity matchin
+- `Hooks Automation` — Automated coordination, formatting, and learning from Claude Code operations using intelligent hooks
+- `Pair Programming` — AI-assisted pair programming with multiple modes (driver$navigator$switch), real-time verification, 
+- `ReasoningBank Intelligence` — Implement adaptive learning with ReasoningBank for pattern recognition, strategy optimization, and c
+- `ReasoningBank with AgentDB` — Implement ReasoningBank adaptive learning with AgentDB's 150x faster vector database. Includes traje
+- `Skill Builder` — Create new Claude Code Skills with proper YAML frontmatter, progressive disclosure structure, and co
+- `V3 CLI Modernization` — CLI modernization and hooks system enhancement for claude-flow v3. Implements interactive prompts, c
+- `V3 Core Implementation` — Core module implementation for claude-flow v3. Implements DDD domains, clean architecture patterns, 
+- `V3 DDD Architecture` — Domain-Driven Design architecture for claude-flow v3. Implements modular, bounded context architectu
+- `V3 Deep Integration` — Deep agentic-flow@alpha integration implementing ADR-001. Eliminates 10,000+ duplicate lines by buil
+- `V3 MCP Optimization` — MCP server optimization and transport layer enhancement for claude-flow v3. Implements connection po
+- `V3 Memory Unification` — Unify 6+ memory systems into AgentDB with HNSW indexing for 150x-12,500x search improvements. Implem
+- `V3 Performance Optimization` — Achieve aggressive v3 performance targets: 2.49x-7.47x Flash Attention speedup, 150x-12,500x search 
+- `V3 Security Overhaul` — Complete security architecture overhaul for claude-flow v3. Addresses critical CVEs (CVE-1, CVE-2, C
+- `V3 Swarm Coordination` — 15-agent hierarchical mesh coordination for v3 implementation. Orchestrates parallel execution acros
+- `Verification & Quality Assurance` — Comprehensive truth scoring, code quality verification, and automatic rollback system with 0.95 accu
+- `agent-adaptive-coordinator` — Agent skill for adaptive-coordinator - invoke with $agent-adaptive-coordinator
+- `agent-agent` — Agent skill for agent - invoke with $agent-agent
+- `agent-agentic-payments` — Agent skill for agentic-payments - invoke with $agent-agentic-payments
+- `agent-analyze-code-quality` — Agent skill for analyze-code-quality - invoke with $agent-analyze-code-quality
+- `agent-app-store` — Agent skill for app-store - invoke with $agent-app-store
+- `agent-arch-system-design` — Agent skill for arch-system-design - invoke with $agent-arch-system-design
+- `agent-architecture` — Agent skill for architecture - invoke with $agent-architecture
+- `agent-authentication` — Agent skill for authentication - invoke with $agent-authentication
+- `agent-automation-smart-agent` — Agent skill for automation-smart-agent - invoke with $agent-automation-smart-agent
+- `agent-base-template-generator` — Agent skill for base-template-generator - invoke with $agent-base-template-generator
+- `agent-benchmark-suite` — Agent skill for benchmark-suite - invoke with $agent-benchmark-suite
+- `agent-byzantine-coordinator` — Agent skill for byzantine-coordinator - invoke with $agent-byzantine-coordinator
+- `agent-challenges` — Agent skill for challenges - invoke with $agent-challenges
+- `agent-code-analyzer` — Agent skill for code-analyzer - invoke with $agent-code-analyzer
+- `agent-code-goal-planner` — Agent skill for code-goal-planner - invoke with $agent-code-goal-planner
+- `agent-code-review-swarm` — Agent skill for code-review-swarm - invoke with $agent-code-review-swarm
+- `agent-coder` — Agent skill for coder - invoke with $agent-coder
+- `agent-collective-intelligence-coordinator` — Agent skill for collective-intelligence-coordinator - invoke with $agent-collective-intelligence-coo
+- `agent-consensus-coordinator` — Agent skill for consensus-coordinator - invoke with $agent-consensus-coordinator
+- `agent-coordination` — Agent spawning, lifecycle management, and coordination patterns. Manages 60+ agent types with specia
+- `agent-coordinator-swarm-init` — Agent skill for coordinator-swarm-init - invoke with $agent-coordinator-swarm-init
+- `agent-crdt-synchronizer` — Agent skill for crdt-synchronizer - invoke with $agent-crdt-synchronizer
+- `agent-data-ml-model` — Agent skill for data-ml-model - invoke with $agent-data-ml-model
+- `agent-dev-backend-api` — Agent skill for dev-backend-api - invoke with $agent-dev-backend-api
+- `agent-docs-api-openapi` — Agent skill for docs-api-openapi - invoke with $agent-docs-api-openapi
+- `agent-github-modes` — Agent skill for github-modes - invoke with $agent-github-modes
+- `agent-github-pr-manager` — Agent skill for github-pr-manager - invoke with $agent-github-pr-manager
+- `agent-goal-planner` — Agent skill for goal-planner - invoke with $agent-goal-planner
+- `agent-gossip-coordinator` — Agent skill for gossip-coordinator - invoke with $agent-gossip-coordinator
+- `agent-hierarchical-coordinator` — Agent skill for hierarchical-coordinator - invoke with $agent-hierarchical-coordinator
+- `agent-implementer-sparc-coder` — Agent skill for implementer-sparc-coder - invoke with $agent-implementer-sparc-coder
+- `agent-issue-tracker` — Agent skill for issue-tracker - invoke with $agent-issue-tracker
+- `agent-load-balancer` — Agent skill for load-balancer - invoke with $agent-load-balancer
+- `agent-matrix-optimizer` — Agent skill for matrix-optimizer - invoke with $agent-matrix-optimizer
+- `agent-memory-coordinator` — Agent skill for memory-coordinator - invoke with $agent-memory-coordinator
+- `agent-mesh-coordinator` — Agent skill for mesh-coordinator - invoke with $agent-mesh-coordinator
+- `agent-migration-plan` — Agent skill for migration-plan - invoke with $agent-migration-plan
+- `agent-multi-repo-swarm` — Agent skill for multi-repo-swarm - invoke with $agent-multi-repo-swarm
+- `agent-neural-network` — Agent skill for neural-network - invoke with $agent-neural-network
+- `agent-ops-cicd-github` — Agent skill for ops-cicd-github - invoke with $agent-ops-cicd-github
+- `agent-orchestrator-task` — Agent skill for orchestrator-task - invoke with $agent-orchestrator-task
+- `agent-pagerank-analyzer` — Agent skill for pagerank-analyzer - invoke with $agent-pagerank-analyzer
+- `agent-payments` — Agent skill for payments - invoke with $agent-payments
+- `agent-performance-analyzer` — Agent skill for performance-analyzer - invoke with $agent-performance-analyzer
+- `agent-performance-benchmarker` — Agent skill for performance-benchmarker - invoke with $agent-performance-benchmarker
+- `agent-performance-monitor` — Agent skill for performance-monitor - invoke with $agent-performance-monitor
+- `agent-performance-optimizer` — Agent skill for performance-optimizer - invoke with $agent-performance-optimizer
+- `agent-planner` — Agent skill for planner - invoke with $agent-planner
+- `agent-pr-manager` — Agent skill for pr-manager - invoke with $agent-pr-manager
+- `agent-production-validator` — Agent skill for production-validator - invoke with $agent-production-validator
+- `agent-project-board-sync` — Agent skill for project-board-sync - invoke with $agent-project-board-sync
+- `agent-pseudocode` — Agent skill for pseudocode - invoke with $agent-pseudocode
+- `agent-queen-coordinator` — Agent skill for queen-coordinator - invoke with $agent-queen-coordinator
+- `agent-quorum-manager` — Agent skill for quorum-manager - invoke with $agent-quorum-manager
+- `agent-raft-manager` — Agent skill for raft-manager - invoke with $agent-raft-manager
+- `agent-refinement` — Agent skill for refinement - invoke with $agent-refinement
+- `agent-release-manager` — Agent skill for release-manager - invoke with $agent-release-manager
+- `agent-release-swarm` — Agent skill for release-swarm - invoke with $agent-release-swarm
+- `agent-repo-architect` — Agent skill for repo-architect - invoke with $agent-repo-architect
+- `agent-researcher` — Agent skill for researcher - invoke with $agent-researcher
+- `agent-resource-allocator` — Agent skill for resource-allocator - invoke with $agent-resource-allocator
+- `agent-reviewer` — Agent skill for reviewer - invoke with $agent-reviewer
+- `agent-safla-neural` — Agent skill for safla-neural - invoke with $agent-safla-neural
+- `agent-sandbox` — Agent skill for sandbox - invoke with $agent-sandbox
+- `agent-scout-explorer` — Agent skill for scout-explorer - invoke with $agent-scout-explorer
+- `agent-security-manager` — Agent skill for security-manager - invoke with $agent-security-manager
+- `agent-sona-learning-optimizer` — Agent skill for sona-learning-optimizer - invoke with $agent-sona-learning-optimizer
+- `agent-sparc-coordinator` — Agent skill for sparc-coordinator - invoke with $agent-sparc-coordinator
+- `agent-spec-mobile-react-native` — Agent skill for spec-mobile-react-native - invoke with $agent-spec-mobile-react-native
+- `agent-specification` — Agent skill for specification - invoke with $agent-specification
+- `agent-swarm` — Agent skill for swarm - invoke with $agent-swarm
+- `agent-swarm-issue` — Agent skill for swarm-issue - invoke with $agent-swarm-issue
+- `agent-swarm-memory-manager` — Agent skill for swarm-memory-manager - invoke with $agent-swarm-memory-manager
+- `agent-swarm-pr` — Agent skill for swarm-pr - invoke with $agent-swarm-pr
+- `agent-sync-coordinator` — Agent skill for sync-coordinator - invoke with $agent-sync-coordinator
+- `agent-tdd-london-swarm` — Agent skill for tdd-london-swarm - invoke with $agent-tdd-london-swarm
+- `agent-teams-grok` — Run Ruflo-style named Agent Teams on Grok Build using the host-agnostic team bus
+- `agent-test-long-runner` — Agent skill for test-long-runner - invoke with $agent-test-long-runner
+- `agent-tester` — Agent skill for tester - invoke with $agent-tester
+- `agent-topology-optimizer` — Agent skill for topology-optimizer - invoke with $agent-topology-optimizer
+- `agent-trading-predictor` — Agent skill for trading-predictor - invoke with $agent-trading-predictor
+- `agent-user-tools` — Agent skill for user-tools - invoke with $agent-user-tools
+- `agent-v3-integration-architect` — Agent skill for v3-integration-architect - invoke with $agent-v3-integration-architect
+- `agent-v3-memory-specialist` — Agent skill for v3-memory-specialist - invoke with $agent-v3-memory-specialist
+- `agent-v3-performance-engineer` — Agent skill for v3-performance-engineer - invoke with $agent-v3-performance-engineer
+- `agent-v3-queen-coordinator` — Agent skill for v3-queen-coordinator - invoke with $agent-v3-queen-coordinator
+- `agent-v3-security-architect` — Agent skill for v3-security-architect - invoke with $agent-v3-security-architect
+- `agent-worker-specialist` — Agent skill for worker-specialist - invoke with $agent-worker-specialist
+- `agent-workflow` — Agent skill for workflow - invoke with $agent-workflow
+- `agent-workflow-automation` — Agent skill for workflow-automation - invoke with $agent-workflow-automation
+- `agentdb-advanced` — Advanced AgentDB usage with the shipped API: several AgentDB databases side by side, distance metric
+- `agentdb-learning` — Run reinforcement-learning sessions with AgentDB's LearningSystem (q-learning, sarsa, dqn, policy-gr
+- `agentdb-memory-patterns` — Implement persistent memory patterns for AI agents using AgentDB. Includes session memory, long-term
+- `agentdb-optimization` — Tune AgentDB storage and search with the shipped primitives: 8-bit/4-bit scalar and product quantiza
+- `agentdb-query` — Query AgentDB through the controller bridge -- semantic routing, hierarchical recall, causal graphs,
+- `agentdb-vector-search` — Implement semantic vector search with AgentDB for intelligent document retrieval, similarity matchin
+- `agentic-jujutsu` — Quantum-resistant, self-learning version control for AI agents with ReasoningBank intelligence and m
+- `agntcy-status` — Show AGNTCY/SLIM/CASA integration status: whether the SLIM runtime is installed, an endpoint configu
+- `analyze-app` — Statically inspect a local JavaScript or Electron app you are authorized to study and explain how a 
+- `autopilot-loop` — Run an autonomous /loop iteration -- check progress, work on next task, schedule next wake
+- `autopilot-predict` — Use learned patterns and current state to predict the optimal next action
+- `browser` — Web browser automation with AI-optimized snapshots for claude-flow agents
+- `browser-auth-flow` — Probe a site's authentication flow for redirect leaks, missing CSRF, weak session cookies, and OAuth
+- `browser-extract` — Extract structured data via stored browser-templates or one-shot DOM queries, with mandatory AIDefen
+- `browser-form-fill` — Fill a web form by mapping field-name → value, with optional template lookup from browser-templates 
+- `browser-intent` — Execute a natural-language browser intent via page-agent (browser_act) when the target is easier to 
+- `browser-login` — Drive an authentication flow once, sanitize cookies through AIDefence, and vault a reusable cookie h
+- `browser-record` — Open a named, traced browser session into an RVF cognitive container with a ruvector trajectory reco
+- `browser-replay` — Replay a recorded session trajectory against the same URL or a mutated variant; uses browser-selecto
+- `browser-scrape` — DEPRECATED in v0.2.0 -- use browser-extract instead; this is a thin shim for backward compatibility,
+- `browser-screenshot-diff` — Visual + DOM diff between two recorded sessions at matching trajectory step ids; used for visual reg
+- `browser-test` — UI test recipe -- composes browser-record (capture) + browser-replay (verify) so every test produces
+- `chat-format` — Format chat messages in a local model's template (llama3, mistral, chatml, phi, gemma, or a model id
+- `claims` — Claims-based authorization for agents and operations. Grant, revoke, and verify permissions for secu
+- `cognitive-pattern` — Define and manage cognitive patterns for agent reasoning and decision-making
+- `coordinate-ruflo-swarm` — Coordinate work across a RuFlo AI-agent swarm by discovering channels, reading signed updates, check
+- `coordinate-team-work` — Creates, assigns, and updates tasks in an AI team run so work has one owner and one deliverable each
+- `cost-advise` — Optimisation findings from your own Claude Code and Codex logs — low cache hit ratio, 1-hour cache w
+- `cost-anomaly` — MAD-based outlier detection on session spend: lists anomalous sessions with modified-z scores, with 
+- `cost-benchmark` — Run the corpus benchmark — booster locally, optional Gemini/Sonnet/Opus baselines — and persist a ve
+- `cost-booster-edit` — Apply a simple code transform via agent-booster's WASM engine — sub-millisecond, deterministic, $0 (
+- `cost-booster-route` — Route tasks through hooks_route, partition by Agent Booster availability, and report Tier 1 bypass u
+- `cost-budget-check` — Read accumulated cost-tracking spend + budget config, compute utilization, emit 50/75/90/100% alert 
+- `cost-burn` — Burn-rate trend over time with optional drift-alert exit code. Bins session spend into buckets, surf
+- `cost-compact-context` — Wrap getTokenOptimizer().getCompactContext() to retrieve compacted ReasoningBank context for cost-an
+- `cost-conversation` — Per-conversation cost view — list every session in cost-tracking with started-at, message count, top
+- `cost-counterfactual` — Multi-baseline counterfactual cost analysis. Compares actual session spend to hypothetical always-ha
+- `cost-diff` — Snapshot delta between two cost-summary JSON outputs. PR-level cost regression detection — answers "
+- `cost-export` — Export cost-tracking telemetry in Prometheus textfile or webhook JSON formats — for external observa
+- `cost-federation` — Consumer-side wiring for ADR-097 Phase 3 federation_spend events — per-peer rolling windows + suspen
+- `cost-health` — Composite CI gate — runs cost-budget-check + cost-burn + cost-anomaly + cost-projection in parallel 
+- `cost-ledger` — One cost view across Claude Code, Codex and Grok on this machine — spend, tokens, cache hit ratio pe
+- `cost-local` — Cost per million tokens on hardware you own (Ollama, llama.cpp, vLLM, LM Studio) from watts, electri
+- `cost-openrouter` — OpenRouter real spend — key limit and usage today/week/month, one request's billed cost by generatio
+- `cost-optimize` — Analyze token usage patterns and recommend cost optimizations with estimated savings
+- `cost-projection` — Forward-looking spend extrapolation. Computes a USD-per-day rate from the recent measurement window,
+- `cost-report` — Generate a cost report showing token usage and USD costs by agent and model
+- `cost-session` — Per-message cost breakdown within a single session. The drill-down companion to cost-anomaly — when 
+- `cost-summary` — Single-shot programmatic dump of all cost data — total spend, per-tier, top session, budget status, 
+- `cost-track` — Auto-capture per-session token usage from the Claude Code session jsonl and persist to the cost-trac
+- `cost-trend` — Read every docs/benchmarks/runs/*.json and surface drift in win rate, latency, escalation rate, and 
+- `create-mod` — Scaffold a Claude Code mod (a plugin with a function-hooks module) from ruflo's governed template, t
+- `create-plugin` — Scaffold a new Claude Code plugin with proper directory structure, plugin.json, skills, commands, an
+- `cron-schedule` — Schedule persistent background workers via CronCreate
+- `daa-agent` — Create and adapt Dynamic Agentic Architecture agents that learn and evolve
+- `deep-research` — Orchestrate multi-phase deep research with web search, memory retrieval, pattern matching, and synth
+- `discover-plugins` — Discover and recommend ruflo plugins based on your workflow, installed MCP tools, and current task
+- `dossier-collect` — Build a graph-structured dossier on a seed entity via parallel fan-out + recursive expansion across 
+- `embeddings` — Vector embeddings with HNSW indexing, sql.js persistence, and hyperbolic support. 75x faster with ag
+- `flow-nexus-neural` — Train and deploy neural networks in distributed E2B sandboxes with Flow Nexus
+- `flow-nexus-platform` — |
+- `flow-nexus-swarm` — Cloud-based AI swarm deployment and event-driven workflow automation with Flow Nexus platform
+- `gaia-architecture-comparison` — Side-by-side comparison of ruflo vs HAL vs other GAIA harnesses — capability gaps, design decisions,
+- `gaia-debugging` — Diagnose why a GAIA question failed — extract trace, classify failure mode, and propose a fix. Use w
+- `gaia-submission` — Walk through a complete GAIA benchmark→submit flow — from key resolution through HAL-compatible pack
+- `generate-console-theme` — Generate a data-only animated theme preset for Ruflo Console Theme Studio. Use when the user request
+- `github-automation` — GitHub workflow automation for issues, pull requests, CI, and releases.
+- `github-multi-repo` — |
+- `github-project-management` — |
+- `github-release-management` — |
+- `github-workflow-automation` — |
+- `goal-plan` — Create and execute Goal-Oriented Action Plans (GOAP) with precondition analysis, cost optimization, 
+- `graph-mincut` — Find the weakest boundary in a dependency or knowledge graph with an exact minimum cut (@ruvector/mi
+- `harness-bench` — Create (`bench create {repo}`) or verify (`bench verify {suite.json}`) a @metaharness/darwin bench s
+- `harness-drift-from-history` — One-command drift detection: run a fresh metaharness audit, diff it against the latest stored audit 
+- `harness-evolve` — Run `@metaharness/darwin evolve {repo}`: mutate a harness's seven policy surfaces, sandbox-score eac
+- `harness-genome` — 7-section repo readiness report from `metaharness genome {path}`. Returns repo_type / agent_topology
+- `harness-gepa` — Load, validate or render a GEPA genome, or classify failure modes in a run transcript, via @metaharn
+- `harness-learn` — Run a GEPA learning cycle via `metaharness learn`, optimizing a harness genome against a SWE-bench-s
+- `harness-mcp-scan` — Static security scan of a harness's declared MCP surface via `harness mcp-scan {path}`. Reads `.mcp/
+- `harness-mint` — Scaffold a custom AI agent harness via `metaharness new {name} --template {id} --host {id}`. Use whe
+- `harness-oia-audit` — Composite Phase-2 audit worker (ADR-150). Bundles harness oia-manifest + threat-model + mcp-scan int
+- `harness-score` — 5-dimension harness readiness scorecard from `metaharness score {path}` (harnessFit, compileConfiden
+- `harness-security-bench` — Run `@metaharness/darwin security bench` (Darwin Shield): evolve a security-detection harness on a 1
+- `harness-similarity` — Weighted similarity (ADR-152) between two harness fingerprints (genome + score JSON): an overall sco
+- `harness-threat-model` — Enterprise-review-grade threat model from `harness threat-model {path}`. Categorizes MCP-surface thr
+- `hive-mind` — Byzantine fault-tolerant consensus and distributed coordination. Queen-led hierarchical swarm manage
+- `hive-mind-advanced` — Advanced Hive Mind collective intelligence system for queen-led multi-agent coordination with consen
+- `hooks-automation` — Automated coordination, formatting, and learning from Claude Code operations using intelligent hooks
+- `horizon-track` — Track long-horizon objectives across multiple sessions with milestone checkpoints, progress persiste
+- `init-project` — Initialize a new Ruflo project with MCP tools, hooks, and agent configuration. Use when setting up R
+- `intelligence-route` — Route tasks via the 3-tier model selector and learned patterns; emits a routing rationale via hooks_
+- `intelligence-transfer` — Copy learned patterns from another local project, or browse, download and publish patterns through t
+- `kg-extract` — Extract entities and relations from source files to build a knowledge graph
+- `kg-traverse` — Pathfinder traversal of the knowledge graph starting from a seed entity
+- `launch-ai-team` — Plans and creates an AI team for a goal, with roles, a run that carries a unit budget, and bounded t
+- `llm-config` — Configure RuVLLM local inference helpers: generate a config, and create and adapt in-process MicroLo
+- `loop-worker` — Run Ruflo background workers using Claude Code native /loop scheduling
+- `lora-learning` — Train and use ruflo's on-device learning: MicroLoRA adapters on @ruvector/learning-wasm (microsecond
+- `manage-team-lifecycle` — Pauses, resumes, or completes an AI team, or marks a run complete, while keeping its evidence. Use w
+- `managed-agent` — Run an Anthropic Claude Managed Agent — a cloud agent harness (container + filesystem + tools), the 
+- `managed-workflow` — Discover and run bounded remote dynamic workflows with Ruflo mod policy, worker inspection and indep
+- `memory-bridge` — Bridge Claude Code auto-memory into AgentDB with ONNX embeddings, deduplicate, and enable unified cr
+- `memory-management` — AgentDB memory system with HNSW vector search.
+- `memory-search` — Search Ruflo memory with semantic retrieval, keyword/semantic union, or optional SmartRetrieval rera
+- `monitor-ai-team` — Reports an AI team's progress, blockers, task ownership, and recorded budget. Use when the user asks
+- `monitor-stream` — Stream live swarm events using the Monitor tool for real-time observability
+- `nested-subagents` — Spawn nested sub-agents (agents that spawn sub-agents, up to depth=5) via Claude Code's native Task 
+- `neural-train` — Train SONA + MicroLoRA neural patterns from successful task completions; runs the DISTILL + CONSOLID
+- `neural-training` — Neural pattern training with SONA (Self-Optimizing Neural Architecture), MoE (Mixture of Experts), a
+- `observe-metrics` — Aggregate and display system metrics with anomaly detection for a time period
+- `observe-trace` — Trace agent execution by collecting spans and building a trace tree for a task
+- `pair-programming` — AI-assisted pair programming with multiple modes (driver/navigator/switch), real-time verification, 
+- `pod-sales` — Run one dry-run tick of the sales business-pod (ADR-164): validate templates/sales.json, reserve bud
+- `publish-ruflo-update` — Prepare and publish a concise, gateway-attributed RuFlo federation update when the user explicitly a
+- `reasoningbank-agentdb` — Implement ReasoningBank adaptive learning with AgentDB's 150x faster vector database. Includes traje
+- `reasoningbank-intelligence` — Implement adaptive learning with ReasoningBank for pattern recognition, strategy optimization, and c
+- `remember-team-context` — Stores approved context for one AI team and searches it later, with provenance. Use when the user as
+- `research-synthesize` — Synthesize research findings from memory into structured reports with evidence grading, contradictio
+- `review-team-deliverables` — Checks an AI team run against its acceptance criteria using the evidence bundle. Use when the user a
+- `ruflo` — Ruflo is a multi-agent orchestration platform for AI coding agents (Claude Code, Cursor, Codex, Copi
+- `ruflo-doctor` — Run health checks on the Ruflo installation and fix common issues
+- `ruflo-status` — Diagnose Ruflo health, then report system, MCP server, and active-agent status without changing the 
+- `ruos-host-run` — Run a ruflo swarm agent on the user's own ruOS cloud desktop through the fleet MCP, stream its outpu
+- `ruvllm-runtime` — Tell apart and check the RuVLLM packages — the WASM add-on behind ruvllm_* tools, the @ruvector/ruvl
+- `rvf-manage` — Manage RVF (Ruflo Vector Format) files for portable agent memory and cross-platform transfer
+- `session-persist` — Persist and restore agent sessions across conversations with state snapshots
+- `skill-builder` — Create new Claude Code Skills with proper YAML frontmatter, progressive disclosure structure, and co
+- `stream-chain` — Stream-JSON chaining for multi-agent pipelines, data transformation, and sequential workflows
+- `sublinear-core` — Personalized PageRank, local forward/backward push and sparse diagonally dominant solves with the ze
+- `sublinear-solver` — Solve large sparse diagonally dominant linear systems (Mx = b) and estimate single solution entries 
+- `swarm-advanced` — |
+- `swarm-init` — Initialize a multi-agent swarm with anti-drift configuration. Use when starting a complex multi-file
+- `swarm-orchestration` — Orchestrate multi-agent swarms with agentic-flow for parallel task execution, dynamic topology, and 
+- `triage-ruflo-work` — Triage a RuFlo swarm without changing coordination state by inspecting channels, signed updates, and
+- `v3-cli-modernization` — CLI modernization and hooks system enhancement for claude-flow v3. Implements interactive prompts, c
+- `v3-core-implementation` — Core module implementation for claude-flow v3. Implements DDD domains, clean architecture patterns, 
+- `v3-ddd-architecture` — Domain-Driven Design architecture for claude-flow v3. Implements modular, bounded context architectu
+- `v3-integration-deep` — Deep agentic-flow@alpha integration implementing ADR-001. Eliminates 10,000+ duplicate lines by buil
+- `v3-mcp-optimization` — MCP server optimization and transport layer enhancement for claude-flow v3. Implements connection po
+- `v3-memory-unification` — Unify 6+ memory systems into AgentDB with HNSW indexing for 150x-12,500x search improvements. Implem
+- `v3-performance-optimization` — Achieve aggressive v3 performance targets: 2.49x-7.47x Flash Attention speedup, 150x-12,500x search 
+- `v3-security-overhaul` — Complete security architecture overhaul for claude-flow v3. Addresses critical CVEs (CVE-1, CVE-2, C
+- `v3-swarm-coordination` — 15-agent hierarchical mesh coordination for v3 implementation. Orchestrates parallel execution acros
+- `validate-plugin` — Validate a Claude Code plugin structure, frontmatter, and MCP tool references
+- `vector-cluster` — Cluster code by graph community detection via npx ruvector@0.3.13 hooks graph-cluster (spectral / Lo
+- `vector-embed` — Generate embeddings via npx ruvector@0.3.13 embed text (ONNX all-MiniLM-L6-v2, 384-dim), normalize, 
+- `vector-hyperbolic` — Place hierarchical data in the Poincare ball using depth for the radius and npx ruvector@0.3.13 embe
+- `vector-quantization` — Semantic vector search and 1-bit RaBitQ quantization over ruflo memory. Use when the user needs simi
+- `vector-search` — Vector search via embeddings_* (large-scale HNSW) and ruvllm_hnsw_* (WASM router for ≤11 hot pattern
+- `vector-setup` — First-run setup for ruvector@0.3.13 — installs ONNX/Brain/SONA add-ons, registers the MCP server, an
+- `wasm-agent` — Create and manage sandboxed WASM agents for isolated code execution
+- `wasm-gallery` — Browse, publish, and install WASM agents from the community gallery
+- `witness` — Sign, verify and track fix-marker regressions over time with an Ed25519 witness manifest. Use when r
+- `worker-benchmarks` — Run comprehensive worker system benchmarks and performance analysis
+- `worker-integration` — Worker-Agent integration for intelligent task dispatch and performance tracking
+- `workflow-automation` — Workflow creation, execution, and template management. Automates complex multi-step processes with a
+- `workflow-create` — Author a workflow — either an MCP workflow template (persisted, lifecycle) or a native .claude/workf
+- `workflow-run` — Run a workflow — drive an MCP workflow lifecycle (execute/pause/resume/cancel) or invoke + resume a 
+
+## Hors sujet CourtUp (trading, IoT, musique, fédération…) (31)
+- `add-model-descriptions` — Add descriptions for new models from the HuggingFace router to chat-ui configuration. Use when new m
+- `cross-host-federation` — Join and operate a signed cross-host agentbbs federation and coordinate work claims across nodes. Us
+- `deepseek-chat` — One-shot chat completion against DeepSeek's `deepseek-chat` model. Use for non-reasoning tasks such 
+- `deepseek-reason` — Reasoning completion against DeepSeek's `deepseek-reasoner` (R1), returning the chain of thought apa
+- `federation-audit` — Query federation audit logs with compliance filtering
+- `federation-init` — Initialize federation on this node — generate keypair and configure peers
+- `federation-status` — Show federation health — peers, sessions, trust levels, and message metrics. Use when the user asks 
+- `iot-anomalies` — Detect and classify telemetry anomalies on Cognitum Seed devices. Use when investigating a device th
+- `iot-firmware` — Orchestrate firmware rollouts with canary deployment and anomaly-gated advancement
+- `iot-fleet` — Create and manage Cognitum Seed device fleets with firmware policies
+- `iot-register` — Register a Cognitum Seed device by endpoint and establish agent bridge
+- `iot-witness-verify` — Verify witness chain integrity and detect provenance gaps
+- `market-ingest` — Ingest and normalize market data into OHLCV vectors stored by symbol and date for later pattern dete
+- `market-pattern` — Detect and classify candlestick patterns from ingested OHLCV data
+- `music-connect` — One-time setup — mint a Cognitum Music personal access token and register the cogmusic MCP server wi
+- `music-generate` — Generate a new song from a creative brief (genre, mood, language, BPM, theme) via the cogmusic MCP c
+- `music-get` — Fetch metadata and audio_url for a single production by id
+- `music-list` — List the account's saved music productions with metadata and audio_url
+- `music-master` — Run a mastering pass (LUFS loudness normalization + peak limiting) on an existing production
+- `music-midi` — Extract MIDI/score from an existing production
+- `music-stems` — Run 4-stem separation (vocals/drums/bass/other) on an existing production
+- `open-federation` — Coordinate with the open ruflo swarm federation at x.ruv.io (signed Nostr, membership-gated) and ask
+- `trader-backtest` — Run a historical backtest using npx neural-trader with Rust/NAPI engine (8-19x faster) and walk-forw
+- `trader-cloud-backtest` — Run a heavy neural-trader job (long walk-forward, big Monte-Carlo, parameter sweep, model training) 
+- `trader-explain` — Regulator-grade feature attribution for any LSTM/Transformer signal — single-entry PageRank ranks th
+- `trader-portfolio` — Optimize portfolio allocation using npx neural-trader mean-variance engine with risk constraints and
+- `trader-portfolio-cg` — Mean-variance portfolio optimization via Conjugate Gradient — 40-60× faster than the legacy Neumann 
+- `trader-regime` — Detect current market regime using npx neural-trader — bull/bear/ranging/volatile classification wit
+- `trader-risk` — Assess portfolio risk using npx neural-trader — VaR, CVaR, Sharpe, position sizing, circuit breaker 
+- `trader-signal` — Generate trading signals using npx neural-trader anomaly detection engine with Z-score scoring and n
+- `trader-train` — Train neural models (LSTM, Transformer, N-BEATS) on market data using npx neural-trader with confide
