@@ -4,6 +4,7 @@
 1. Météo toujours affichée : gardée 15 minutes et réaffichée quand la fiche se met à jour (elle disparaissait avant), avec un 2e essai si le réseau saute.
 2. Photos : si le terrain n'a pas de photo, l'app cherche des photos libres de droits (Wikimedia Commons) prises à moins de 150 m, avec le nom de l'auteur et la licence.
 3. Équipement illustré : arceau, panneau, état et parking avec une mini illustration pour chaque type.
+5. Carte fluide au dézoom : les points ne sont plus effacés et redessinés à chaque mouvement (mise à jour par différence, pause pendant le zoom, un seul point par zone quand il y en a des milliers).
 4. Présence automatique : un joueur connecté à moins de 1 km d'un terrain (le plus proche) apparaît « sur le terrain » (`presenceRadius` dans `js/config.js`). La notification « X est sur le terrain » envoyée aux abonnés reste à 120 m.
 
 # CourtUp v13.11

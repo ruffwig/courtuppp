@@ -46,6 +46,8 @@ function initMap() {
   new MutationObserver(applyMapTheme).observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme'] });
   markerLayer = L.layerGroup().addTo(map);
   map.on('click', onMapClick);
+  map.on('movestart zoomstart', () => { mapMoving = true; });
+  map.on('moveend', () => { mapMoving = false; if (markersDirty) renderMarkers(); });
   map.on('moveend', debounce(onMapMove, 180));
   renderMarkers();
   if (S.coords) placeMe();
@@ -66,7 +68,7 @@ function syncCourts() {
   renderMarkers(); renderTerrainsPage(); renderMiniMapSoon();
   if (courtSheet && courtSheet.courtId && courtMap.has(courtSheet.courtId)) fillCourtSheet(courtMap.get(courtSheet.courtId));
 }
-const syncCourtsSoon = debounce(syncCourts, 60);
+const syncCourtsSoon = debounce(syncCourts, 150);
 function upsertCourt(id, d) {
   if (typeof d.lat !== 'number' || typeof d.lng !== 'number') return;
   courtMap.set(id, { id, ...d });
@@ -171,20 +173,41 @@ function filteredCourts() {
   });
 }
 let zoomHintShown = false;
+/* Marqueurs : mis à jour par différence (on ne recrée que ce qui change), jamais pendant un zoom ou un glissement,
+   et au dézoom un seul point par carré de 7 px pour ne pas dessiner des milliers de points superposés. */
+const shownMarkers = new Map();   // id → { m, key }
+let mapMoving = false, markersDirty = false, dotRenderer = null;
 function renderMarkers() {
   if (!map || !markerLayer) return;
-  markerLayer.clearLayers();
+  if (mapMoving) { markersDirty = true; return; }
+  markersDirty = false;
+  dotRenderer = dotRenderer || L.canvas({ padding: 0.3 });
   const z = map.getZoom();
   const bounds = map.getBounds().pad(0.25);
-  const vis = filteredCourts().filter(t => bounds.contains([t.lat, t.lng]));
+  let vis = filteredCourts().filter(t => bounds.contains([t.lat, t.lng]));
   const pins = z >= 12 && vis.length <= 250;
-  vis.slice(0, 3000).forEach(t => {
+  if (!pins && vis.length > 400) {
+    const seen = new Set(), keep = [];
+    vis.forEach(t => { const pt = map.latLngToContainerPoint([t.lat, t.lng]); const k = Math.round(pt.x / 7) + ':' + Math.round(pt.y / 7); if (t.id === selectedCourt || !seen.has(k)) { seen.add(k); keep.push(t); } });
+    vis = keep.slice(0, 4000);
+  }
+  const want = new Set();
+  vis.forEach(t => {
+    const asPin = pins || t.id === selectedCourt;
+    const n = asPin ? playersAt(t).length : 0, r = asPin ? courtRating(t) : null;
+    const key = asPin ? 'p' + n + (selectedCourt === t.id ? 's' : '') + (r.n ? r.avg.toFixed(1) : '') : 'd' + (z >= 11 ? 7 : 5);
+    want.add(t.id);
+    const cur = shownMarkers.get(t.id);
+    if (cur && cur.key === key) return;
+    if (cur) markerLayer.removeLayer(cur.m);
     let m;
-    if (pins || t.id === selectedCourt) m = L.marker([t.lat, t.lng], { icon: pinIcon(t), riseOnHover: true, title: t.name || 'Terrain', zIndexOffset: selectedCourt === t.id ? 500 : 0 });
-    else m = L.circleMarker([t.lat, t.lng], { radius: z >= 11 ? 7 : 5, color: '#fff', weight: 2, fillColor: '#FF6A00', fillOpacity: 1 });
+    if (asPin) m = L.marker([t.lat, t.lng], { icon: pinIcon(t), riseOnHover: true, title: t.name || 'Terrain', zIndexOffset: selectedCourt === t.id ? 500 : 0 });
+    else m = L.circleMarker([t.lat, t.lng], { renderer: dotRenderer, radius: z >= 11 ? 7 : 5, color: '#fff', weight: 2, fillColor: '#FF6A00', fillOpacity: 1 });
     m.on('click', e => { L.DomEvent.stopPropagation(e); if (addMode) return; if (selectedCourt === t.id) openCourt(t.id); else selectCourt(t.id, false); });
     markerLayer.addLayer(m);
+    shownMarkers.set(t.id, { m, key });
   });
+  shownMarkers.forEach((v, id) => { if (!want.has(id)) { markerLayer.removeLayer(v.m); shownMarkers.delete(id); } });
 }
 function onMapMove() {
   const sel = selectedCourt && courtMap.get(selectedCourt);
