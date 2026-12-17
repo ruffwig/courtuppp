@@ -553,8 +553,12 @@ function fillCourtSheet(t) {
   const r = courtRating(t); const my = (t.ratings || {})[S.uid] || 0;
   const here = playersAt(t);
   const photos = [...new Set([safeUrl(t.imageUrl), ...(t.photos || []).map(safeUrl)].filter(Boolean))];
+  // photos libres enregistrées sur le terrain (photoCredits) ou trouvées à l'ouverture : auteur et licence affichés
+  const cred = new Map((t.photoCredits || []).filter(c => c && safeUrl(c.url)).map(c => [c.url, c]));
   const free = photos.length ? [] : (commonsPhotos.get(t.id) || []);
   const imgs = photos.length ? photos : free.length ? free.map(p => p.url) : [COURT_IMG];
+  const creditOf = u => cred.get(u) || free.find(p => p.url === u);
+  const credLine = c => 'Photo : ' + c.author + (c.license ? ' · ' + c.license : '') + ' · Wikimedia Commons';
   const [oc, ol, os] = occupancy(here.length);
   const saved = (S.me.savedCourts || []).includes(t.id);
   box.innerHTML = `
@@ -564,7 +568,7 @@ function fillCourtSheet(t) {
       <span class="pop-badge"><i class="fa-solid fa-location-dot"></i>${esc(t.type === 'Intérieur' ? 'Gymnase' : t.type === 'Demi-terrain' ? 'Demi-terrain' : t.type === 'Couvert' ? 'Couvert' : 'Playground')}</span>
       ${S.isGuest ? '' : `<button class="pop-addphoto" data-act="courtAddPhoto" data-id="${esc(t.id)}" aria-label="Ajouter une photo"><i class="fa-solid fa-camera"></i></button>`}
       ${imgs.length > 1 ? `<span class="pop-count" id="pop-count">1 / ${imgs.length}</span>` : ''}
-      ${free.length ? `<a class="pop-credit" id="pop-credit" href="${esc(free[0].page)}" target="_blank" rel="noopener">Photo : ${esc(free[0].author)}${free[0].license ? ' · ' + esc(free[0].license) : ''} · Wikimedia Commons</a>` : ''}
+      ${creditOf(imgs[0]) ? `<a class="pop-credit" id="pop-credit" href="${esc(safeUrl(creditOf(imgs[0]).page) || '#')}" target="_blank" rel="noopener">${esc(credLine(creditOf(imgs[0])))}</a>` : `<a class="pop-credit hidden" id="pop-credit" target="_blank" rel="noopener"></a>`}
     </div>
     <div class="pop-title"><div><h2>${esc(t.name || 'Terrain')}</h2><div class="pop-addr"><i class="fa-solid fa-location-dot"></i><span id="pop-addr-txt">${esc(t.address || lsGet('cu_addr_' + t.id, '') || (courtDist(t) != null ? 'À ' + fmtDist(courtDist(t)) + ' de toi' : 'Adresse…'))}</span></div></div>
       <button class="pop-iconbtn ${saved ? 'on' : ''}" data-act="courtSave" data-id="${esc(t.id)}" aria-label="Enregistrer"><i class="fa-${saved ? 'solid' : 'regular'} fa-bookmark"></i></button>
@@ -598,7 +602,7 @@ function fillCourtSheet(t) {
   const tr = $('#pop-track'), cnt = $('#pop-count');
   if (tr && cnt) tr.addEventListener('scroll', debounce(() => {
     const i = Math.round(tr.scrollLeft / tr.clientWidth); cnt.textContent = (i + 1) + ' / ' + imgs.length;
-    const cr = $('#pop-credit'), p = free[i]; if (cr && p) { cr.href = p.page; cr.textContent = 'Photo : ' + p.author + (p.license ? ' · ' + p.license : '') + ' · Wikimedia Commons'; }
+    const cr = $('#pop-credit'), p = creditOf(imgs[i]); if (cr) { cr.classList.toggle('hidden', !p); if (p) { cr.href = safeUrl(p.page) || '#'; cr.textContent = credLine(p); } }
   }, 40));
   if (!courtWeather.has(t.id)) loadCourtWeather(t);
 }
