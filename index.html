@@ -90,11 +90,15 @@
     <div class="auth-card auth-verify hidden" id="auth-verify">
       <div class="av-ico"><i class="fa-solid fa-envelope-circle-check"></i></div>
       <h2>Valide ton email</h2>
-      <p>On a envoyé un lien à <b id="av-email"></b>. Ouvre-le pour activer ton compte, puis reviens ici.</p>
+      <p id="av-lead">On a envoyé un lien à <b id="av-email"></b>. Ouvre-le pour activer ton compte, puis reviens ici.</p>
+      <form class="av-code hidden" id="av-code" novalidate>
+        <input id="av-code-in" class="input" inputmode="numeric" autocomplete="one-time-code" pattern="[0-9]*" maxlength="6" placeholder="••••••" aria-label="Code à 6 chiffres reçu par email" enterkeyhint="done">
+        <button class="btn btn-ball btn-block" type="submit">Valider le code</button>
+      </form>
       <div class="av-where">
         <span>Expéditeur : <b id="av-from">noreply@court-social.firebaseapp.com</b></span>
         <span>Pas dans la boîte de réception ? Regarde dans <b>Spam</b>, <b>Promotions</b> ou cherche « <b id="av-search">court-social</b> ».</span>
-        <span>Clique le lien dès que tu le reçois : il n'est valable que peu de temps.</span>
+        <span id="av-tip">Clique le lien dès que tu le reçois : il n'est valable que peu de temps.</span>
       </div>
       <a class="btn btn-ball btn-block hidden" id="av-inbox" target="_blank" rel="noopener"><i class="fa-solid fa-envelope-open-text"></i> Ouvrir ma boîte mail</a>
       <p id="av-err" class="form-err" role="alert"></p>

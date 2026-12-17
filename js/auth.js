@@ -150,6 +150,11 @@ function showVerify(user) {
   $('#av-err').textContent = '';
   // où trouver l'email : expéditeur, recherche, lien direct vers la boîte mail
   const own = !!CU_CONFIG.mailerUrl;
+  // avec le service d'emails CourtUp : un code à 6 chiffres à entrer ici (le lien de l'email marche aussi)
+  if (own) $('#av-lead').innerHTML = 'On a envoyé un <b>code à 6 chiffres</b> à <b id="av-email"></b>. Entre-le ici pour activer ton compte.';
+  $('#av-email').textContent = user.email || '';
+  $('#av-code').classList.toggle('hidden', !own);
+  if (own) $('#av-tip').textContent = "Le code est valable 30 minutes. Tu peux aussi cliquer sur le lien de l'email.";
   $('#av-from').textContent = own ? 'CourtUp · ' + CU_CONFIG.supportEmail : 'noreply@' + CU_CONFIG.firebase.authDomain;
   $('#av-search').textContent = own ? 'CourtUp' : CU_CONFIG.firebase.projectId;
   const box = inboxUrl(user.email);
@@ -228,6 +233,26 @@ async function checkVerified(silent) {
     onAuth(auth.currentUser);
   } else if (!silent) $('#av-err').textContent = "Pas encore validé : ouvre le lien reçu par email, puis réessaie.";
 }
+// code reçu par email : vérifié par le service d'emails CourtUp, qui valide l'adresse dans Firebase
+async function submitVerifyCode(e) {
+  e && e.preventDefault();
+  const u = auth.currentUser; if (!u || !CU_CONFIG.mailerUrl) return;
+  const inp = $('#av-code-in'), btn = $('#av-code button'), code = inp.value.replace(/\D/g, '');
+  if (code.length !== 6) { $('#av-err').textContent = 'Le code fait 6 chiffres.'; inp.focus(); return; }
+  btnBusy(btn, true, 'Vérification…'); $('#av-err').textContent = '';
+  try {
+    const r = await fetch(CU_CONFIG.mailerUrl, { method: 'POST', body: JSON.stringify({ type: 'confirm', idToken: await u.getIdToken(), code }) });
+    const d = await r.json();
+    if (!d.ok) { $('#av-err').textContent = d.error || 'Code refusé, réessaie.'; inp.select(); return; }
+    await checkVerified(false);
+  } catch (err) { $('#av-err').textContent = 'Pas de connexion au service : réessaie dans un instant.'; }
+  finally { btnBusy(btn, false); }
+}
+afterLoad(() => {
+  const f = $('#av-code'); if (!f) return;
+  f.addEventListener('submit', submitVerifyCode);
+  $('#av-code-in').addEventListener('input', e => { e.target.value = e.target.value.replace(/\D/g, '').slice(0, 6); if (e.target.value.length === 6) submitVerifyCode(); });
+});
 A.verifyCheck = el => { btnBusy(el, true, 'Vérification…'); checkVerified(false).finally(() => btnBusy(el, false)); };
 A.verifyResend = el => {
   const u = auth.currentUser; if (!u) return;
