@@ -48,19 +48,24 @@ do {
 const todo = courts.filter(c => !val(c.f.imageUrl) && !(val(c.f.photos) || []).length && typeof val(c.f.lat) === 'number' && typeof val(c.f.lng) === 'number');
 console.log(`Terrains : ${courts.length} · sans photo : ${todo.length} · mode : ${DRY ? 'essai (rien n\'est écrit)' : 'écriture'}`);
 
-let found = 0, total = 0, n = 0;
-for (const c of todo) {
-  n++;
+let found = 0, total = 0, n = 0, errs = 0;
+const T0 = Date.now(), BUDGET = 95 * 60000;   // on s'arrête proprement avant la limite de GitHub ; une relance reprend où on en était
+async function one(c) {
   let ph = [];
-  try { ph = await photosNear(val(c.f.lat), val(c.f.lng)); } catch (e) { console.log('⚠', c.id, e.message); }
-  await sleep(250);
-  if (!ph.length) continue;
+  try { ph = await photosNear(val(c.f.lat), val(c.f.lng)); } catch (e) { errs++; return; }
+  if (!ph.length) return;
   found++; total += ph.length;
-  console.log(`📸 ${(val(c.f.name) || c.id).slice(0, 50)} : ${ph.length} photo(s) — ${ph.map(p => p.title.replace(/^File:/, '').slice(0, 50) + ' [' + p.license + ']').join(' | ')}`);
-  if (DRY) continue;
+  console.log(`📸 ${(val(c.f.name) || c.id).slice(0, 50)} : ${ph.length} — ${ph.map(p => p.title.replace(/^File:/, '').slice(0, 45) + ' [' + p.license + ']').join(' | ')}`);
+  if (DRY) return;
   const credits = ph.map(p => ({ mapValue: { fields: { url: { stringValue: p.url }, page: { stringValue: p.page }, author: { stringValue: p.author }, license: { stringValue: p.license }, source: { stringValue: 'Wikimedia Commons' } } } }));
-  await client.request({ method: 'PATCH', url: `https://firestore.googleapis.com/v1/${c.name}?updateMask.fieldPaths=photos&updateMask.fieldPaths=photoCredits&currentDocument.exists=true`,
-    data: { fields: { photos: { arrayValue: { values: ph.map(p => ({ stringValue: p.url })) } }, photoCredits: { arrayValue: { values: credits } } } } });
-  if (n % 200 === 0) console.log(`… ${n}/${todo.length}`);
+  try {
+    await client.request({ method: 'PATCH', url: `https://firestore.googleapis.com/v1/${c.name}?updateMask.fieldPaths=photos&updateMask.fieldPaths=photoCredits&currentDocument.exists=true`,
+      data: { fields: { photos: { arrayValue: { values: ph.map(p => ({ stringValue: p.url })) } }, photoCredits: { arrayValue: { values: credits } } } } });
+  } catch (e) { errs++; console.log('✖ écriture', c.id, e.message); }
 }
+let idx = 0;
+await Promise.all(Array.from({ length: 8 }, async () => {
+  while (idx < todo.length && Date.now() - T0 < BUDGET) { const c = todo[idx++]; n++; await one(c); await sleep(120); }
+}));
+console.log(`Parcourus : ${n}/${todo.length}${n < todo.length ? ' (temps écoulé : relancer pour continuer)' : ''} · erreurs : ${errs}`);
 console.log(`Fini : ${found} terrain(s) avec photo, ${total} photo(s) ${DRY ? 'trouvées (essai)' : 'ajoutées'}.`);
