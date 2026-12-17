@@ -18,6 +18,8 @@ window.CU_CONFIG = {
   defaultCenter: [43.6108, 3.8767],
   // Rayon (mètres) pour considérer qu'un joueur est « sur le terrain »
   courtRadius: 120,
+  // Rayon (mètres) pour compter automatiquement un joueur connecté « sur le terrain » (fiche terrain, compteurs)
+  presenceRadius: 1000,
   // modes de connexion activés dans Firebase (Authentication → Sign-in method) : ajoute 'google' / 'apple' une fois activés
   authProviders: ['google'],
   supportEmail: "courtupsocial@gmail.com",
