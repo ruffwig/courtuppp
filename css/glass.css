@@ -776,6 +776,8 @@ body.kb-open .st-panel.st-sheet{padding-bottom:12px}
 .auth-verify .av-where b{color:var(--text);word-break:break-all}
 .auth-verify #av-resend[disabled]{opacity:.55}
 .auth-verify #av-inbox{text-decoration:none}
+.auth-verify .av-code{display:flex;flex-direction:column;gap:10px;margin:4px 0}
+.auth-verify #av-code-in{width:100%;height:64px;text-align:center;font-size:30px!important;font-weight:800;letter-spacing:.45em;padding:14px 0 14px .45em;border-radius:18px;font-variant-numeric:tabular-nums}
 .auth-verify .link-btn{margin-top:4px}
 a.set-row{display:flex;align-items:center;color:inherit;text-decoration:none}
 a.set-row>i:last-child{margin-left:auto;color:var(--faint);font-size:12px}
@@ -834,3 +836,11 @@ h1,h2,h3,.toast,.auth-verify p,.muted-sm{text-wrap:balance}
 
 /* v13.10 — accueil sans position / sans terrain : bouton d'action clair */
 .hc-empty-btns{display:flex;flex-wrap:wrap;gap:8px;margin-top:10px}
+
+/* v13.12 — fiche terrain : équipement illustré, crédit des photos libres */
+.equip-grid{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:10px}
+.equip{display:flex;flex-direction:column;align-items:flex-start;gap:2px;padding:12px 13px;border-radius:18px;background:var(--surface-2);border:.5px solid var(--line-2);color:var(--text)}
+.equip-ico{width:48px;height:48px;display:grid;place-items:center;border-radius:14px;background:color-mix(in srgb,var(--text) 6%,transparent);margin-bottom:6px}
+.equip small{color:var(--muted);font-size:12px;font-weight:600}
+.equip b{font-size:14px;line-height:1.3}
+.pop-credit{position:absolute;left:12px;bottom:12px;max-width:62%;padding:4px 9px;border-radius:9px;background:rgba(11,11,11,.62);color:#fff;font-size:10.5px;line-height:1.3;text-decoration:none;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}

@@ -20,12 +20,12 @@ function courtRating(t) {
   const r = t.ratings || {}; const v = Object.values(r).filter(n => typeof n === 'number');
   return v.length ? { avg: v.reduce((a, b) => a + b, 0) / v.length, n: v.length } : { avg: 0, n: 0 };
 }
-/** Joueurs CourtUp sur le terrain en ce moment : en ligne à moins de 120 m, ou check-in actif */
+/** Joueurs CourtUp sur le terrain en ce moment : en ligne à moins de 1 km (terrain le plus proche), ou check-in actif */
 function playersAt(t) {
-  const R = CU_CONFIG.courtRadius; const out = new Map();
-  S.players.forEach(p => { if (isOnline(p) && ('atCourt' in p ? p.atCourt === t.id : p.lat && p.lng && distM(p.lat, p.lng, t.lat, t.lng) <= R)) out.set(p.id, p); });
+  const R = CU_CONFIG.presenceRadius || 1000; const out = new Map();
+  S.players.forEach(p => { if (p.id !== S.uid && isOnline(p) && (p.atCourt ? p.atCourt === t.id : !('atCourt' in p) && p.lat && p.lng && distM(p.lat, p.lng, t.lat, t.lng) <= R)) out.set(p.id, p); });
   const me = S.playersById[S.uid];
-  if (me && S.coords && distM(S.coords.lat, S.coords.lng, t.lat, t.lng) <= R) out.set(S.uid, { ...me, id: S.uid, name: S.name, avatarUrl: S.avatar });
+  if (me && courtHere() === t.id) out.set(S.uid, { ...me, id: S.uid, name: S.name, avatarUrl: S.avatar });
   (S.checkins || []).forEach(c => { if (c.courtId === t.id && !out.has(c.userId)) out.set(c.userId, { id: c.userId, name: c.userName, avatarUrl: c.avatarUrl, checkin: true }); });
   return [...out.values()];
 }
@@ -46,6 +46,8 @@ function initMap() {
   new MutationObserver(applyMapTheme).observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme'] });
   markerLayer = L.layerGroup().addTo(map);
   map.on('click', onMapClick);
+  map.on('movestart zoomstart', () => { mapMoving = true; });
+  map.on('moveend', () => { mapMoving = false; if (markersDirty) renderMarkers(); });
   map.on('moveend', debounce(onMapMove, 180));
   renderMarkers();
   if (S.coords) placeMe();
@@ -66,7 +68,7 @@ function syncCourts() {
   renderMarkers(); renderTerrainsPage(); renderMiniMapSoon();
   if (courtSheet && courtSheet.courtId && courtMap.has(courtSheet.courtId)) fillCourtSheet(courtMap.get(courtSheet.courtId));
 }
-const syncCourtsSoon = debounce(syncCourts, 60);
+const syncCourtsSoon = debounce(syncCourts, 150);
 function upsertCourt(id, d) {
   if (typeof d.lat !== 'number' || typeof d.lng !== 'number') return;
   courtMap.set(id, { id, ...d });
@@ -171,20 +173,41 @@ function filteredCourts() {
   });
 }
 let zoomHintShown = false;
+/* Marqueurs : mis à jour par différence (on ne recrée que ce qui change), jamais pendant un zoom ou un glissement,
+   et au dézoom un seul point par carré de 7 px pour ne pas dessiner des milliers de points superposés. */
+const shownMarkers = new Map();   // id → { m, key }
+let mapMoving = false, markersDirty = false, dotRenderer = null;
 function renderMarkers() {
   if (!map || !markerLayer) return;
-  markerLayer.clearLayers();
+  if (mapMoving) { markersDirty = true; return; }
+  markersDirty = false;
+  dotRenderer = dotRenderer || L.canvas({ padding: 0.3 });
   const z = map.getZoom();
   const bounds = map.getBounds().pad(0.25);
-  const vis = filteredCourts().filter(t => bounds.contains([t.lat, t.lng]));
+  let vis = filteredCourts().filter(t => bounds.contains([t.lat, t.lng]));
   const pins = z >= 12 && vis.length <= 250;
-  vis.slice(0, 3000).forEach(t => {
+  if (!pins && vis.length > 400) {
+    const seen = new Set(), keep = [];
+    vis.forEach(t => { const pt = map.latLngToContainerPoint([t.lat, t.lng]); const k = Math.round(pt.x / 7) + ':' + Math.round(pt.y / 7); if (t.id === selectedCourt || !seen.has(k)) { seen.add(k); keep.push(t); } });
+    vis = keep.slice(0, 4000);
+  }
+  const want = new Set();
+  vis.forEach(t => {
+    const asPin = pins || t.id === selectedCourt;
+    const n = asPin ? playersAt(t).length : 0, r = asPin ? courtRating(t) : null;
+    const key = asPin ? 'p' + n + (selectedCourt === t.id ? 's' : '') + (r.n ? r.avg.toFixed(1) : '') : 'd' + (z >= 11 ? 7 : 5);
+    want.add(t.id);
+    const cur = shownMarkers.get(t.id);
+    if (cur && cur.key === key) return;
+    if (cur) markerLayer.removeLayer(cur.m);
     let m;
-    if (pins || t.id === selectedCourt) m = L.marker([t.lat, t.lng], { icon: pinIcon(t), riseOnHover: true, title: t.name || 'Terrain', zIndexOffset: selectedCourt === t.id ? 500 : 0 });
-    else m = L.circleMarker([t.lat, t.lng], { radius: z >= 11 ? 7 : 5, color: '#fff', weight: 2, fillColor: '#FF6A00', fillOpacity: 1 });
+    if (asPin) m = L.marker([t.lat, t.lng], { icon: pinIcon(t), riseOnHover: true, title: t.name || 'Terrain', zIndexOffset: selectedCourt === t.id ? 500 : 0 });
+    else m = L.circleMarker([t.lat, t.lng], { renderer: dotRenderer, radius: z >= 11 ? 7 : 5, color: '#fff', weight: 2, fillColor: '#FF6A00', fillOpacity: 1 });
     m.on('click', e => { L.DomEvent.stopPropagation(e); if (addMode) return; if (selectedCourt === t.id) openCourt(t.id); else selectCourt(t.id, false); });
     markerLayer.addLayer(m);
+    shownMarkers.set(t.id, { m, key });
   });
+  shownMarkers.forEach((v, id) => { if (!want.has(id)) { markerLayer.removeLayer(v.m); shownMarkers.delete(id); } });
 }
 function onMapMove() {
   const sel = selectedCourt && courtMap.get(selectedCourt);
@@ -379,12 +402,12 @@ A.locateMe = () => {
   }, () => toast('Autorise la localisation dans ton navigateur', '📍', 'err'), { enableHighAccuracy: true, timeout: 15000 });
 };
 
-/** terrain sur lequel je me trouve (dans le rayon), ou null */
-function courtHere() {
+/** terrain le plus proche à moins de 1 km (présence automatique), ou null */
+function courtHere(radius) {
   if (!S.coords) return null;
   let best = null, bd = Infinity;
   S.courts.forEach(t => { const d = distM(S.coords.lat, S.coords.lng, t.lat, t.lng); if (d < bd) { bd = d; best = t; } });
-  return best && bd <= CU_CONFIG.courtRadius ? best.id : null;
+  return best && bd <= (radius || CU_CONFIG.presenceRadius || 1000) ? best.id : null;
 }
 window.courtHere = courtHere;
 /* Notifie les abonnés quand j'arrive sur un terrain (une fois par terrain et par jour) */
@@ -439,7 +462,8 @@ function openCourt(id) {
   });
   courtSheet.courtId = id;
   fillCourtSheet(t);
-  fetchWeather(t.lat, t.lng).then(w => { const el = $('#pop-weather'); if (el && w) el.innerHTML = `<span class="pt-ico">${w.ico}</span><div><b>${w.t}°C</b><small>${esc(w.label)}</small></div>`; });
+  loadCourtWeather(t);
+  loadCourtPhotos(t);
   courtAddress(t).then(a => { const el = $('#pop-addr-txt'); if (el && a) el.textContent = a; });
 }
 window.openCourt = openCourt;
@@ -473,12 +497,91 @@ function courtAbout(t) {
   if (t.parking) txt += ' ' + t.parking + '.';
   return txt;
 }
+/* ───────── Météo du terrain : gardée 15 min, réaffichée à chaque mise à jour de la fiche ───────── */
+const courtWeather = new Map();
+function weatherTile(t) {
+  const w = courtWeather.get(t.id);
+  if (!w) return `<span class="pt-ico">⛅</span><div><b>…</b><small>Météo</small></div>`;
+  if (w.err) return `<span class="pt-ico">🌤️</span><div><b>Météo</b><small>Indisponible</small></div>`;
+  return `<span class="pt-ico">${w.ico}</span><div><b>${w.t}°C</b><small>${esc(w.label)}${w.wind >= 25 ? ' · vent ' + w.wind + ' km/h' : ''}</small></div>`;
+}
+async function loadCourtWeather(t) {
+  const c = courtWeather.get(t.id);
+  if (c && !c.err && Date.now() - c.at < 15 * 60000) return;
+  let w = await fetchWeather(t.lat, t.lng);
+  if (!w) { await new Promise(r => setTimeout(r, 1500)); w = await fetchWeather(t.lat, t.lng); }   // un 2e essai si le réseau a sauté
+  courtWeather.set(t.id, w ? { ...w, at: Date.now() } : { err: true, at: Date.now() });
+  const el = $('#pop-weather'); if (el && courtSheet && courtSheet.courtId === t.id) el.innerHTML = weatherTile(t);
+}
+
+/* ───────── Photos libres (Wikimedia Commons) prises à moins de 150 m, si le terrain n'a pas de photo ───────── */
+const commonsPhotos = new Map();
+async function loadCourtPhotos(t) {
+  if (safeUrl(t.imageUrl) || (t.photos || []).some(safeUrl) || commonsPhotos.has(t.id)) return;
+  commonsPhotos.set(t.id, []);
+  try {
+    const u = `https://commons.wikimedia.org/w/api.php?action=query&format=json&origin=*&generator=geosearch&ggscoord=${t.lat}|${t.lng}&ggsradius=150&ggsnamespace=6&ggslimit=30&prop=imageinfo&iiprop=url|extmetadata&iiurlwidth=900`;
+    const d = await (await fetch(u)).json();
+    const pages = Object.values((d.query && d.query.pages) || {});
+    const strip = h => String(h || '').replace(/<[^>]*>/g, '').trim();
+    const list = pages.filter(p => /basket|panier|playground|city.?stade|terrain/i.test(p.title + ' ' + strip(((p.imageinfo || [])[0] || {}).extmetadata?.ImageDescription?.value)))
+      .map(p => { const i = (p.imageinfo || [])[0] || {}; const m = i.extmetadata || {};
+        return { url: i.thumburl || i.url, page: i.descriptionurl, author: strip(m.Artist && m.Artist.value).slice(0, 60) || 'Wikimedia Commons', license: strip(m.LicenseShortName && m.LicenseShortName.value) }; })
+      .filter(p => safeUrl(p.url) && /^https:\/\/upload\.wikimedia\.org\//.test(p.url)).slice(0, 6);
+    commonsPhotos.set(t.id, list);
+    if (list.length && courtSheet && courtSheet.courtId === t.id) fillCourtSheet(t);
+  } catch (e) { /* pas de photo libre : l'image par défaut reste */ }
+}
+
+/* ───────── Équipement : mini illustrations (arceau, panneau, état, parking) ───────── */
+function equipIcon(kind, v) {
+  const s = (inner, vb = '0 0 48 48') => `<svg viewBox="${vb}" width="44" height="44" aria-hidden="true" fill="none" stroke-linecap="round" stroke-linejoin="round">${inner}</svg>`;
+  const cross = '<path d="M8 8l32 32" stroke="#FF4D4F" stroke-width="3.2"/>';
+  v = v || '';
+  if (kind === 'panneau') {
+    const fill = /Plexiglas/.test(v) ? 'rgba(120,190,255,.28)' : /métal/.test(v) ? '#9AA0A8' : /bois/.test(v) ? '#B07A45' : 'rgba(255,255,255,.12)';
+    const stroke = /Plexiglas/.test(v) ? '#78BEFF' : /bois/.test(v) ? '#8A5A2B' : 'currentColor';
+    return s(`<rect x="6" y="9" width="36" height="24" rx="3" fill="${fill}" stroke="${stroke}" stroke-width="2.4"/><rect x="17" y="17" width="14" height="10" rx="1" stroke="#FF6B1A" stroke-width="2.2"/><path d="M24 33v8" stroke="currentColor" stroke-width="2.4"/>${/Sans/.test(v) ? cross : ''}`);
+  }
+  if (kind === 'arceau') {
+    const net = /filet|standard|pliable/i.test(v) && !/Sans/.test(v);
+    return s(`<path d="M8 8h32" stroke="currentColor" stroke-width="2" opacity=".45"/><ellipse cx="24" cy="18" rx="13" ry="4" stroke="#FF6B1A" stroke-width="3"/>`
+      + (net ? '<path d="M12 19l4 18M36 19l-4 18M18 21l3 16M30 21l-3 16M24 22v15M15 28h18M17 34h14" stroke="currentColor" stroke-width="1.4" opacity=".8"/>' : '')
+      + (/anti-vandalisme/.test(v) ? '<path d="M14 22c3 4 7 4 10 0s7-4 10 0M14 30c3 4 7 4 10 0s7-4 10 0" stroke="currentColor" stroke-width="2.4"/>' : '')
+      + (/pliable/.test(v) ? '<path d="M24 22v6l5 3" stroke="currentColor" stroke-width="2"/><circle cx="24" cy="28" r="1.6" fill="currentColor"/>' : '')
+      + (/mural/.test(v) ? '<path d="M6 8v34" stroke="currentColor" stroke-width="3"/><path d="M6 18h5" stroke="currentColor" stroke-width="2.4"/>' : '')
+      + (/Sans/.test(v) ? cross : ''));
+  }
+  if (kind === 'etat') {
+    const lv = /Bon/.test(v) ? 3 : /Correct/.test(v) ? 2 : /Dégradé/.test(v) ? 1 : 0;
+    const col = ['#8A8A94', '#FF4D4F', '#FFC53D', '#34D399'][lv];
+    return s(`<path d="M8 32a16 16 0 0 1 32 0" stroke="currentColor" stroke-width="3" opacity=".25"/><path d="M8 32a16 16 0 0 1 ${lv >= 3 ? '32 0' : lv === 2 ? '16 -16' : '4.7 -11.3'}" stroke="${col}" stroke-width="3.4"/><path d="M24 32l${lv >= 3 ? '9 -8' : lv === 2 ? '0 -11' : '-8 -7'}" stroke="currentColor" stroke-width="2.6"/><circle cx="24" cy="32" r="2.6" fill="currentColor"/>`);
+  }
+  if (kind === 'parking') {
+    const bg = /gratuit/.test(v) ? '#2F7DF6' : /payant/.test(v) ? '#2F7DF6' : /proximité/.test(v) ? '#2F7DF6' : '#5C5C66';
+    return s(`<rect x="9" y="8" width="30" height="30" rx="7" fill="${bg}"/><path d="M19 32V15h6.5a5 5 0 0 1 0 10H19" stroke="#fff" stroke-width="3.2"/>`
+      + (/payant/.test(v) ? '<circle cx="38" cy="38" r="7.5" fill="#FFC53D"/><path d="M40.5 35.2a3.4 3.4 0 1 0 0 5.6M34.6 37h4.4M34.6 39.2h4.4" stroke="#3A2A00" stroke-width="1.5"/>' : '')
+      + (/gratuit/.test(v) ? '<circle cx="38" cy="38" r="7.5" fill="#34D399"/><path d="M34.6 38.2l2.4 2.4 4.4-4.8" stroke="#053" stroke-width="2"/>' : '')
+      + (/proximité/.test(v) ? '<circle cx="38" cy="38" r="7.5" fill="#fff"/><path d="M34.5 38h6.5M38.4 35.2l2.8 2.8-2.8 2.8" stroke="#2F7DF6" stroke-width="2"/>' : '')
+      + (/Pas de/.test(v) ? cross : ''));
+  }
+  return '';
+}
+function equipCard(kind, label, v) {
+  return `<div class="equip"><span class="equip-ico">${equipIcon(kind, v)}</span><small>${label}</small><b>${esc(v || 'Non renseigné')}</b></div>`;
+}
+
 function fillCourtSheet(t) {
   const box = $('#court-detail'); if (!box) return;
   const r = courtRating(t); const my = (t.ratings || {})[S.uid] || 0;
   const here = playersAt(t);
   const photos = [...new Set([safeUrl(t.imageUrl), ...(t.photos || []).map(safeUrl)].filter(Boolean))];
-  const imgs = photos.length ? photos : [COURT_IMG];
+  // photos libres enregistrées sur le terrain (photoCredits) ou trouvées à l'ouverture : auteur et licence affichés
+  const cred = new Map((t.photoCredits || []).filter(c => c && safeUrl(c.url)).map(c => [c.url, c]));
+  const free = photos.length ? [] : (commonsPhotos.get(t.id) || []);
+  const imgs = photos.length ? photos : free.length ? free.map(p => p.url) : [COURT_IMG];
+  const creditOf = u => cred.get(u) || free.find(p => p.url === u);
+  const credLine = c => 'Photo : ' + c.author + (c.license ? ' · ' + c.license : '') + ' · Wikimedia Commons';
   const [oc, ol, os] = occupancy(here.length);
   const saved = (S.me.savedCourts || []).includes(t.id);
   box.innerHTML = `
@@ -488,6 +591,7 @@ function fillCourtSheet(t) {
       <span class="pop-badge"><i class="fa-solid fa-location-dot"></i>${esc(t.type === 'Intérieur' ? 'Gymnase' : t.type === 'Demi-terrain' ? 'Demi-terrain' : t.type === 'Couvert' ? 'Couvert' : 'Playground')}</span>
       ${S.isGuest ? '' : `<button class="pop-addphoto" data-act="courtAddPhoto" data-id="${esc(t.id)}" aria-label="Ajouter une photo"><i class="fa-solid fa-camera"></i></button>`}
       ${imgs.length > 1 ? `<span class="pop-count" id="pop-count">1 / ${imgs.length}</span>` : ''}
+      ${creditOf(imgs[0]) ? `<a class="pop-credit" id="pop-credit" href="${esc(safeUrl(creditOf(imgs[0]).page) || '#')}" target="_blank" rel="noopener">${esc(credLine(creditOf(imgs[0])))}</a>` : `<a class="pop-credit hidden" id="pop-credit" target="_blank" rel="noopener"></a>`}
     </div>
     <div class="pop-title"><div><h2>${esc(t.name || 'Terrain')}</h2><div class="pop-addr"><i class="fa-solid fa-location-dot"></i><span id="pop-addr-txt">${esc(t.address || lsGet('cu_addr_' + t.id, '') || (courtDist(t) != null ? 'À ' + fmtDist(courtDist(t)) + ' de toi' : 'Adresse…'))}</span></div></div>
       <button class="pop-iconbtn ${saved ? 'on' : ''}" data-act="courtSave" data-id="${esc(t.id)}" aria-label="Enregistrer"><i class="fa-${saved ? 'solid' : 'regular'} fa-bookmark"></i></button>
@@ -495,12 +599,12 @@ function fillCourtSheet(t) {
     <div class="pop-rating"><b>${r.n ? r.avg.toFixed(1).replace('.', ',') : '—'}</b><span class="stars-ro">${starsRO(r.avg)}</span><span>(${r.n ? plural(r.n, 'avis', 'avis') : 'aucun avis'})</span></div>
     <div class="pop-tiles">
       <div class="pop-tile"><span class="pt-dot" style="background:${oc}"></span><div><b>${ol}</b><small>${esc(os)}</small></div></div>
-      <div class="pop-tile" id="pop-weather"><span class="pt-ico">⛅</span><div><b>—</b><small>Météo</small></div></div>
+      <div class="pop-tile" id="pop-weather">${weatherTile(t)}</div>
       <div class="pop-tile"><span class="pt-ico"><i class="fa-solid fa-table-cells-large"></i></span><div><b>${esc(t.sol || 'Terrain')}</b><small>${esc(t.type || 'Extérieur')}</small></div></div>
     </div>
     <div class="live-banner ${here.length ? 'on' : ''}">
       <span class="live-dot ${here.length ? '' : 'off'}"></span>
-      <div style="flex:1"><b>${here.length ? plural(here.length, 'joueur') + ' sur le terrain en ce moment' : 'Aucun joueur CourtUp sur le terrain'}</b><small>${here.length ? 'Utilisateurs CourtUp présents (localisation ou check-in)' : 'Fais un check-in pour prévenir les autres'}</small></div>
+      <div style="flex:1"><b>${here.length ? plural(here.length, 'joueur') + ' sur le terrain en ce moment' : 'Aucun joueur CourtUp sur le terrain'}</b><small>${here.length ? 'Joueurs connectés à moins de 1 km ou check-in' : 'Arrive à moins de 1 km : tu apparais automatiquement'}</small></div>
       ${(S.checkins || []).some(c => c.courtId === t.id && c.userId === S.uid) ? `<button class="btn btn-ghost btn-xs" data-act="courtLeave" data-id="${esc(t.id)}">Je pars</button>` : (S.isGuest ? '' : `<button class="btn btn-ball btn-xs" data-act="courtCheckin" data-id="${esc(t.id)}">J'y suis</button>`)}
     </div>
     ${here.length ? `<div class="who-here">${here.map(p => `<button data-act="openProfile" data-id="${esc(p.id)}" style="text-align:center;font-size:12px;width:62px">${avatar(p.name, p.avatarUrl, p.id, 'av-50')}${esc(p.id === S.uid ? 'Toi' : (p.name || '').split(' ')[0])}</button>`).join('')}</div>` : ''}
@@ -515,11 +619,15 @@ function fillCourtSheet(t) {
       ${S.isAdmin ? `<button class="btn btn-ghost btn-sm" data-act="adminEditCourt" data-id="${esc(t.id)}" data-col="terrains"><i class="fa-solid fa-pen-to-square"></i> Modifier</button><button class="btn btn-danger btn-sm" data-act="adminDeleteCourt" data-id="${esc(t.id)}"><i class="fa-solid fa-trash"></i></button>` : ''}
     </div>
     <h3 style="margin:18px 0 0">Équipement</h3>
-    <div class="specs"><div class="spec"><small>Panneau</small><b>${esc(t.panneau || '—')}</b></div><div class="spec"><small>Arceau</small><b>${esc(t.arceau || '—')}</b></div><div class="spec"><small>État</small><b>${esc(t.etat || '—')}</b></div><div class="spec"><small>Parking</small><b>${esc(t.parking || '—')}</b></div></div>
+    <div class="equip-grid">${equipCard('arceau', 'Arceau', t.arceau)}${equipCard('panneau', 'Panneau', t.panneau)}${equipCard('etat', 'État', t.etat)}${equipCard('parking', 'Parking', t.parking)}</div>
     <p class="muted-sm" style="margin-top:14px;font-weight:500">${t.addedByName ? 'Proposé par ' + esc(t.addedByName) : ''}${toDate(t.createdAt) ? ', ' + relTime(t.createdAt) : ''}</p>`;
   loadIssues(t);
   const tr = $('#pop-track'), cnt = $('#pop-count');
-  if (tr && cnt) tr.addEventListener('scroll', debounce(() => { cnt.textContent = (Math.round(tr.scrollLeft / tr.clientWidth) + 1) + ' / ' + imgs.length; }, 40));
+  if (tr && cnt) tr.addEventListener('scroll', debounce(() => {
+    const i = Math.round(tr.scrollLeft / tr.clientWidth); cnt.textContent = (i + 1) + ' / ' + imgs.length;
+    const cr = $('#pop-credit'), p = creditOf(imgs[i]); if (cr) { cr.classList.toggle('hidden', !p); if (p) { cr.href = safeUrl(p.page) || '#'; cr.textContent = credLine(p); } }
+  }, 40));
+  if (!courtWeather.has(t.id)) loadCourtWeather(t);
 }
 /* ───────── État du terrain : problèmes signalés par les joueurs ───────── */
 const ISSUES = {

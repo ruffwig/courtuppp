@@ -2,7 +2,7 @@
 
 Ce petit service envoie les emails de compte CourtUp **depuis courtupsocial@gmail.com**, en français, avec le design CourtUp (bannière, bouton orange, logo) :
 
-- **validation de l'adresse email** à l'inscription ;
+- **validation de l'adresse email** à l'inscription : un **code à 6 chiffres** au centre de l'email, à entrer dans l'app (le lien de secours marche aussi) ;
 - **mot de passe oublié**.
 
 Le lien de l'email ouvre la page CourtUp `action.html` (et non plus la page grise de Firebase).
@@ -26,6 +26,9 @@ C'est gratuit (Google Apps Script) : environ 100 emails par jour avec un compte 
 2. *Exécuter en tant que* : **Moi** · *Qui a accès* : **Tout le monde**.
 3. **Déployer**, puis copie l'**URL de l'application Web** (elle finit par `/exec`).
 4. Colle-la dans `js/config.js` → `mailerUrl: "https://script.google.com/macros/s/…/exec"` (ou envoie-la à Claude, qui le fera).
+
+## Relancer les comptes non validés
+Dans l'éditeur Apps Script, choisis la fonction **relancerNonValides** → **Exécuter**. Chaque compte email non validé reçoit un nouveau code, valable 6 heures. Le journal affiche le nombre d'emails envoyés.
 
 ## Bon à savoir
 - Le script ne contient **aucun secret** : la clé `AIza…` est la clé web publique déjà présente dans l'app.
