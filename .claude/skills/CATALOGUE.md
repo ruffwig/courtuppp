@@ -1,5 +1,5 @@
 # Catalogue des skills de CourtUp
-416 skills dans `.claude/skills/`, plus ceux des plugins (design:*, engineering:*, marketing-pro, design-pro, video-pro, dev-pro). Charger avec l'outil Skill, seulement ceux utiles à la tâche.
+417 skills dans `.claude/skills/`, plus ceux des plugins (design:*, engineering:*, marketing-pro, design-pro, video-pro, dev-pro). Charger avec l'outil Skill, seulement ceux utiles à la tâche.
 
 ## Marketing, SEO, lancement (53)
 - `ab-testing` — When the user wants to plan, run, or read A/B tests, or asks a judgement call on one: is the result 
@@ -65,7 +65,8 @@
 - `ux-ui-styling` — Create beautiful, accessible user interfaces with shadcn/ui components (built on Radix UI + Tailwind
 - `ux-ui-ux-pro-max` — UI/UX design intelligence for web, mobile, and desktop. This skill should be used when designing, bu
 
-## Vidéo, animation, média (18)
+## Vidéo, animation, média (19)
+- `courtup-music` — Musique dans CourtUp : beats des stories, musique libre de droits, bandes-son, interdits (droits d'auteur)
 - `claude-real-video` — Watch a video for the user. Use when the user shares a video URL (YouTube etc.) or local video file 
 - `hf-agent-wrapped` — Make a personal Wrapped video from local agent history, memories or supplied notes. Use for “make my
 - `hf-captions-overlay` — Overlay doctrine for captions in HyperFrames videos — the caption MODEL (drop / rail / embed) and th
