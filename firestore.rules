@@ -181,6 +181,74 @@ service cloud.firestore {
       allow delete: if isAdmin() || (signedIn() && resource.data.ownerId == me());
     }
 
+    // ── Groupes (normal ou entraîneur) : sondages, vidéos, convocations ──
+    // membre / coach du groupe `g`
+    function gm(g) { return me() in get(/databases/$(database)/documents/groups/$(g)).data.memberIds; }
+    function gcoach(g) {
+      let d = get(/databases/$(database)/documents/groups/$(g)).data;
+      return d.ownerId == me() || me() in d.get('coachIds', []);
+    }
+    function gcoachGroup(g) { return get(/databases/$(database)/documents/groups/$(g)).data.kind == 'coach'; }
+    // vidéo hébergée par CourtUp (Storage) ou l'hébergeur vidéo
+    function videoUrl(u) { return u is string && u.size() < 2000 && (u.matches('^https://firebasestorage[.]googleapis[.]com/.*') || u.matches('^https://res[.]cloudinary[.]com/.*')); }
+    // Un groupe ne se lit que si on en fait partie ; on le rejoint avec un code d'invitation (groupInvites)
+    match /groups/{id} {
+      allow get, list: if signedIn() && me() in resource.data.memberIds;
+      allow create: if active() && safeId(id) && request.resource.data.ownerId == me()
+        && request.resource.data.memberIds == [me()] && request.resource.data.coachIds == [me()]
+        && request.resource.data.kind in ['normal', 'coach']
+        && str(request.resource.data.get('name', ''), 40) && request.resource.data.name.size() >= 2 && notImpersonating(request.resource.data.name)
+        && str(request.resource.data.get('desc', ''), 300)
+        && request.resource.data.get('color', '#FF6A00').matches('^#[0-9A-Fa-f]{6}$')
+        && str(request.resource.data.get('inviteCode', ''), 64) && request.resource.data.inviteCode.matches('^[A-Za-z0-9_-]{16,64}$')
+        && request.resource.data.get('joined', {}).size() == 0;
+      allow update: if isAdmin()
+        // le créateur gère tout (nom, coachs, retrait de membres)
+        || (active() && resource.data.ownerId == me() && request.resource.data.ownerId == me() && request.resource.data.kind == resource.data.kind
+            && me() in request.resource.data.memberIds && request.resource.data.memberIds.size() <= 60
+            && str(request.resource.data.get('name', ''), 40) && str(request.resource.data.get('desc', ''), 300))
+        // rejoindre : je dois fournir MON code d'invitation (joined.<mon uid>) ; le code seul dans le groupe ne suffit pas
+        || (active() && !(me() in resource.data.memberIds) && onlyChanged(['memberIds', 'names', 'joined'])
+            && listDiffOnly('memberIds', [me()]) && me() in request.resource.data.memberIds
+            && request.resource.data.memberIds.size() <= 60 && ownKeyOnly('names') && ownKeyOnly('joined')
+            && request.resource.data.joined[me()] is string
+            && exists(/databases/$(database)/documents/groupInvites/$(request.resource.data.joined[me()]))
+            && get(/databases/$(database)/documents/groupInvites/$(request.resource.data.joined[me()])).data.gid == id)
+        // quitter (le créateur ne peut pas partir)
+        || (active() && me() in resource.data.memberIds && resource.data.ownerId != me() && onlyChanged(['memberIds', 'names'])
+            && listDiffOnly('memberIds', [me()]) && !(me() in request.resource.data.memberIds) && ownKeyOnly('names'));
+      allow delete: if isAdmin() || (signedIn() && resource.data.ownerId == me());
+      match /posts/{pid} {
+        allow read: if signedIn() && gm(id);
+        // normal : tous les membres publient tout ; entraîneur : seuls les coachs publient sondages, vidéos, convocations, annonces
+        allow create: if active() && safeId(pid) && gm(id) && request.resource.data.from == me()
+          && notImpersonating(request.resource.data.get('fromName', '')) && str(request.resource.data.get('fromName', ''), 60)
+          && request.resource.data.type in ['msg', 'poll', 'video', 'event', 'note']
+          && str(request.resource.data.get('text', ''), 2000)
+          && (!gcoachGroup(id) || gcoach(id) || request.resource.data.type == 'msg')
+          && (request.resource.data.type != 'poll' || (request.resource.data.get('options', []).size() >= 2 && request.resource.data.get('options', []).size() <= 6))
+          && (request.resource.data.type != 'video' || videoUrl(request.resource.data.get('videoUrl', '')))
+          && request.resource.data.get('votes', {}).size() == 0;
+        allow update: if active() && gm(id) && (
+            // le coach ou l'auteur épingle / clôture
+            ((gcoach(id) || resource.data.from == me()) && onlyChanged(['closed', 'pinned']))
+            // chaque membre ne modifie que son propre vote tant que le sondage est ouvert
+            || (onlyChanged(['votes']) && ownKeyOnly('votes') && resource.data.get('closed', false) != true
+                && resource.data.type in ['poll', 'event']
+                && request.resource.data.votes.get(me(), []).size() <= 6));
+        allow delete: if isAdmin() || (signedIn() && gm(id) && (resource.data.from == me() || gcoach(id)));
+      }
+    }
+    match /groupInvites/{code} {
+      allow get: if signedIn();
+      allow list: if false;
+      allow create: if active() && code.matches('^[A-Za-z0-9_-]{16,64}$') && request.resource.data.by == me()
+        && str(request.resource.data.get('name', ''), 40) && request.resource.data.kind in ['normal', 'coach']
+        && getAfter(/databases/$(database)/documents/groups/$(request.resource.data.gid)).data.ownerId == me()
+        && getAfter(/databases/$(database)/documents/groups/$(request.resource.data.gid)).data.inviteCode == code;
+      allow delete: if isAdmin() || (signedIn() && resource.data.by == me());
+    }
+
     // ── Fil, commentaires, stories ──
     match /feed/{id} {
       allow read: if signedIn();

@@ -38,6 +38,7 @@ const SHORTCUTS = [
   ['shop', 'fa-bag-shopping', 'Boutique', 'Bientôt'],
   ['ranking', 'fa-ranking-star', 'Classement'],
   ['players', 'fa-users', 'Joueurs'],
+  ['groups', 'fa-people-group', 'Groupes'],
   ['events', 'fa-calendar-days', 'Tournois', 'Bientôt']
 ];
 function liveCourts() {
@@ -138,6 +139,7 @@ A.inviteFriends = async () => {
 A.hubGo = el => {
   const k = el.dataset.k;
   if (k === 'matches') return go('matches');
+  if (k === 'groups') return go('groups');
   if (k === 'near') return go('map');
   if (k === 'players') { go('messages'); return setTimeout(() => A.msgTab($('#v-messages .seg-btn[data-tab="players"]')), 50); }
   if (k === 'ranking') return A.openLeaderboard();

@@ -391,11 +391,12 @@ async function refreshMe(user) {
 }
 
 /** Lien ou QR d'un terrain (?t=ID) : on garde l'ID jusqu'à la connexion, puis on ouvre la fiche */
-try { const sp = new URLSearchParams(location.search), q = sp.get('t') || (sp.get('u') ? 'u:' + sp.get('u') : ''); if (q && /^(u:)?[\w-]{3,40}$/.test(q)) { sessionStorage.setItem('cu_deeplink', q); history.replaceState(null, '', location.pathname); } } catch (e) {}
+try { const sp = new URLSearchParams(location.search), q = sp.get('t') || (sp.get('u') ? 'u:' + sp.get('u') : '') || (sp.get('g') && sp.get('c') ? 'g:' + sp.get('g') + ':' + sp.get('c') : ''); if (q && /^((u|g):)?[\w-]{3,40}(:[\w-]{8,64})?$/.test(q)) { sessionStorage.setItem('cu_deeplink', q); history.replaceState(null, '', location.pathname); } } catch (e) {}
 function openDeepLink() {
   let id = null; try { id = sessionStorage.getItem('cu_deeplink'); } catch (e) {}
-  if (!id || !window.openCourtById) return;
+  if (!id || (!id.startsWith('g:') && !window.openCourtById)) return;
   try { sessionStorage.removeItem('cu_deeplink'); } catch (e) {}
+  if (id.startsWith('g:')) { const [, g, c] = id.split(':'); return setTimeout(() => need('groups').then(() => { listenGroups(); openGroupInvite(g, c); }).catch(() => {}), 1200); }
   setTimeout(() => id.startsWith('u:') ? (window.openProfile && openProfile(id.slice(2))) : openCourtById(id), 1200);
 }
 

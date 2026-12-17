@@ -263,6 +263,7 @@ function need(name) {
 }
 const loadAdmin = () => need('admin').then(() => need('ai'));
 function startAdmin() { if (S.isAdmin) loadAdmin().then(() => listenAdmin()).catch(e => console.warn(e)); }
+VIEW_HOOKS.groups = () => need('groups').then(() => { listenGroups(); renderGroups(); }).catch(e => toastErr('Groupes indisponibles', e));
 VIEW_HOOKS.admin = () => loadAdmin().then(() => renderAdmin()).catch(e => toastErr('Administration indisponible', e));
 window.need = need; window.loadAdmin = loadAdmin;
 
@@ -308,7 +309,7 @@ function go(view, fromHistory = false) {
   VIEW_HOOKS[view] && VIEW_HOOKS[view]();
 }
 /* Onglets du bas : Accueil · Communauté (shorts, messages, joueurs, matchs) · Activité · Profil */
-const COMM_VIEWS = ['shorts', 'messages', 'matches', 'teams'];
+const COMM_VIEWS = ['shorts', 'messages', 'matches', 'teams', 'groups'];
 const ROOT_VIEWS = ['home', 'profile', 'notifs', ...COMM_VIEWS];
 function goCommunity(k) {
   k = k || lsGet('cu_comm', 'shorts');
@@ -342,7 +343,7 @@ function renderTopbar(view = S.view) {
   const comm = COMM_VIEWS.includes(view);
   document.body.classList.toggle('in-comm', comm);
   const tb = $('#topbar'); if (!tb) return;
-  const shown = { home: 1, map: 1, profile: 1, shorts: 1, messages: 1, matches: 1, teams: 1 };
+  const shown = { home: 1, map: 1, profile: 1, shorts: 1, messages: 1, matches: 1, teams: 1, groups: 1 };
   tb.classList.toggle('hide', !shown[view]);
   if (!shown[view]) return;
   const dot = id => `<span class="dot-count" data-dot="${esc(id)}"></span>`;
@@ -358,8 +359,9 @@ function renderTopbar(view = S.view) {
     c = '<span class="tb-title">Communauté</span>';
     r = (view === 'shorts' ? `<button class="icon-btn" data-act="newShort" aria-label="Publier un short"><i class="fa-solid fa-video"></i></button>`
       : view === 'matches' ? `<button class="icon-btn" data-act="openCreateMatch" aria-label="Créer un match"><i class="fa-solid fa-plus"></i></button>`
-      : view === 'teams' && typeof teamOf === 'function' && !teamOf(S.uid) ? `<button class="icon-btn" data-act="createTeam" aria-label="Créer une équipe"><i class="fa-solid fa-plus"></i></button>` : '') + search;
-    const pills = [['shorts', 'Shorts', ''], ['messages', 'Messages', 'msg-count'], ['players', 'Joueurs', ''], ['matches', 'Matchs', ''], ['teams', 'Équipes', '']];
+      : view === 'teams' && typeof teamOf === 'function' && !teamOf(S.uid) ? `<button class="icon-btn" data-act="createTeam" aria-label="Créer une équipe"><i class="fa-solid fa-plus"></i></button>`
+      : view === 'groups' ? `<button class="icon-btn" data-act="groupNew" aria-label="Créer un groupe"><i class="fa-solid fa-plus"></i></button>` : '') + search;
+    const pills = [['shorts', 'Shorts', ''], ['messages', 'Messages', 'msg-count'], ['players', 'Joueurs', ''], ['matches', 'Matchs', ''], ['teams', 'Équipes', ''], ['groups', 'Groupes', '']];
     tb.dataset.seg = '1';
     $('#tb-seg') || tb.insertAdjacentHTML('beforeend', '<div class="tb-seg" id="tb-seg" role="tablist"></div>');
     $('#tb-seg').innerHTML = pills.map(([key, lab, d]) => `<button class="comm-pill ${key === k ? 'on' : ''}" role="tab" aria-selected="${key === k}" data-act="comm" data-k="${esc(key)}">${lab}${d ? dot(d) : key === 'matches' ? '<span class="dot-count" data-nb="matches"></span>' : ''}</button>`).join('');
@@ -612,3 +614,5 @@ async function getPlayer(id) {
   try { const d = await db.collection('players').doc(id).get(); if (d.exists) { const p = { id, ...d.data() }; S.playersById[id] = p; return p; } } catch (e) {}
   return { id, name: 'Joueur' };
 }
+/* Groupes : actions chargées à la demande (js/groups.js) */
+['groupNew', 'groupJoinCode', 'groupOpen'].forEach(n => { A[n] = (el, e) => need('groups').then(() => { listenGroups(); return A[n](el, e); }); });

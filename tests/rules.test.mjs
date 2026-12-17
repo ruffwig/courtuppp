@@ -4,7 +4,7 @@
 import { test, before, after } from 'node:test';
 import { readFileSync } from 'node:fs';
 import { initializeTestEnvironment, assertFails, assertSucceeds } from '@firebase/rules-unit-testing';
-import { doc, getDoc, setDoc, updateDoc, deleteDoc, collection, addDoc, getDocs, query, where, serverTimestamp, Timestamp, arrayUnion, increment, deleteField } from 'firebase/firestore';
+import { writeBatch, doc, getDoc, setDoc, updateDoc, deleteDoc, collection, addDoc, getDocs, query, where, serverTimestamp, Timestamp, arrayUnion, increment, deleteField } from 'firebase/firestore';
 import { ref, uploadBytes } from 'firebase/storage';
 
 let env;
@@ -37,6 +37,15 @@ before(async () => {
     await setDoc(doc(d, 'calls', 'c1'), { from: 'alice', to: 'bob', status: 'ringing' });
     await setDoc(doc(d, 'notifications', 'n1'), { toId: 'alice', fromId: 'bob', type: 'like', read: false });
     await setDoc(doc(d, 'reports', 'r1'), { reporterId: 'alice', reason: 'test' });
+    // groupes : gc = groupe entraîneur (alice coach), gn = groupe normal
+    const G = { ownerId: 'alice', coachIds: ['alice'], memberIds: ['alice', 'bob'], names: { alice: 'alice', bob: 'bob' }, color: '#FF6A00', desc: '' };
+    await setDoc(doc(d, 'groups', 'gc'), { ...G, name: 'U15 Entraînement', kind: 'coach', inviteCode: 'CODEcoach0123456789' });
+    await setDoc(doc(d, 'groups', 'gn'), { ...G, name: 'Potes du lundi', kind: 'normal', inviteCode: 'CODEnormal012345678' });
+    await setDoc(doc(d, 'groupInvites', 'CODEcoach0123456789'), { gid: 'gc', by: 'alice', name: 'U15 Entraînement', kind: 'coach' });
+    await setDoc(doc(d, 'groupInvites', 'CODEnormal012345678'), { gid: 'gn', by: 'alice', name: 'Potes du lundi', kind: 'normal' });
+    await setDoc(doc(d, 'groups', 'gc', 'posts', 'poll1'), { type: 'poll', from: 'alice', fromName: 'alice', text: 'Samedi ?', options: ['10h', '14h'], votes: {} });
+    await setDoc(doc(d, 'groups', 'gc', 'posts', 'poll2'), { type: 'poll', from: 'alice', fromName: 'alice', text: 'Clos', options: ['a', 'b'], votes: {}, closed: true });
+    await setDoc(doc(d, 'groups', 'gc', 'posts', 'msg1'), { type: 'msg', from: 'bob', fromName: 'bob', text: 'salut', votes: {} });
   });
 });
 after(async () => { await env.cleanup(); });
@@ -123,6 +132,63 @@ test('ATTAQUE : proposer un terrain avec des coordonnées piégées', () => asse
 test('ATTAQUE : lire les signalements', () => assertFails(getDoc(doc(db('eve'), 'reports', 'r1'))));
 test('ATTAQUE : modifier les réglages de l\'app', () => assertFails(setDoc(doc(db('eve'), 'config', 'media'), { cloud: 'pirate', preset: 'x' })));
 test('OK : un admin lit les signalements', () => assertSucceeds(getDoc(doc(db('adm'), 'reports', 'r1'))));
+
+/* ── Groupes (normal / entraîneur) ── */
+const GNEW = { ownerId: 'eve', coachIds: ['eve'], memberIds: ['eve'], names: { eve: 'eve' }, name: 'Mon groupe', kind: 'normal', color: '#FF6A00', desc: '', inviteCode: 'NEWcode0123456789abc' };
+test('ATTAQUE : lire un groupe dont je ne fais pas partie', () => assertFails(getDoc(doc(db('eve'), 'groups', 'gc'))));
+test('ATTAQUE : lister tous les groupes', () => assertFails(getDocs(collection(db('eve'), 'groups'))));
+test('ATTAQUE : lire les posts d\'un groupe étranger', () => assertFails(getDocs(collection(db('eve'), 'groups', 'gc', 'posts'))));
+test('ATTAQUE : lister les invitations', () => assertFails(getDocs(collection(db('eve'), 'groupInvites'))));
+test('ATTAQUE : entrer dans un groupe sans code', () => assertFails(updateDoc(doc(db('eve'), 'groups', 'gc'), { memberIds: ['alice', 'bob', 'eve'], 'names.eve': 'eve' })));
+test('ATTAQUE : entrer en recopiant le code stocké dans le groupe (sans le connaître)', () => assertFails(updateDoc(doc(db('eve'), 'groups', 'gc'), { memberIds: ['alice', 'bob', 'eve'], 'names.eve': 'eve' })));
+test('ATTAQUE : entrer avec un faux code', () => assertFails(updateDoc(doc(db('eve'), 'groups', 'gc'), { memberIds: ['alice', 'bob', 'eve'], 'names.eve': 'eve', 'joined.eve': 'FAUXcode0123456789xx' })));
+test('ATTAQUE : entrer avec le code d\'un autre groupe', () => assertFails(updateDoc(doc(db('eve'), 'groups', 'gc'), { memberIds: ['alice', 'bob', 'eve'], 'names.eve': 'eve', inviteCode: 'CODEnormal012345678' })));
+test('ATTAQUE : faire entrer quelqu\'un d\'autre avec le code', () => assertFails(updateDoc(doc(db('eve'), 'groups', 'gc'), { memberIds: ['alice', 'bob', 'carl'], 'names.carl': 'carl', inviteCode: 'CODEcoach0123456789' })));
+test('ATTAQUE : se nommer coach en entrant', () => assertFails(updateDoc(doc(db('eve'), 'groups', 'gc'), { memberIds: ['alice', 'bob', 'eve'], 'names.eve': 'eve', 'joined.eve': 'CODEcoach0123456789', coachIds: ['alice', 'eve'] })));
+test('ATTAQUE : un membre se nomme coach', () => assertFails(updateDoc(doc(db('bob'), 'groups', 'gc'), { coachIds: ['alice', 'bob'] })));
+test('ATTAQUE : un membre vire le créateur', () => assertFails(updateDoc(doc(db('bob'), 'groups', 'gc'), { memberIds: ['bob'], 'names.alice': deleteField() })));
+test('ATTAQUE : le créateur quitte son propre groupe (groupe orphelin)', () => assertFails(updateDoc(doc(db('alice'), 'groups', 'gn'), { memberIds: ['bob'] })));
+test('ATTAQUE : supprimer le groupe d\'un autre', () => assertFails(deleteDoc(doc(db('bob'), 'groups', 'gc'))));
+test('ATTAQUE : créer un groupe au nom d\'un autre', () => assertFails(setDoc(doc(db('eve'), 'groups', 'faux1'), { ...GNEW, ownerId: 'alice' })));
+test('ATTAQUE : créer un groupe avec un faux type', () => assertFails(setDoc(doc(db('eve'), 'groups', 'faux2'), { ...GNEW, kind: 'admin' })));
+test('ATTAQUE : créer un groupe « Équipe CourtUp »', () => assertFails(setDoc(doc(db('eve'), 'groups', 'faux3'), { ...GNEW, name: 'Équipe CourtUp' })));
+test('ATTAQUE : créer un groupe avec des membres déjà dedans', () => assertFails(setDoc(doc(db('eve'), 'groups', 'faux4'), { ...GNEW, memberIds: ['eve', 'alice'] })));
+test('ATTAQUE : code d\'invitation trop court', () => assertFails(setDoc(doc(db('eve'), 'groups', 'faux5'), { ...GNEW, inviteCode: 'abc' })));
+test('ATTAQUE : invitation pour le groupe d\'un autre', () => assertFails(setDoc(doc(db('eve'), 'groupInvites', 'PIRATEcode0123456789'), { gid: 'gc', by: 'eve', name: 'x', kind: 'coach' })));
+test('ATTAQUE : membre publie un sondage dans un groupe entraîneur', () => assertFails(setDoc(doc(db('bob'), 'groups', 'gc', 'posts', 'x1'), { type: 'poll', from: 'bob', fromName: 'bob', text: 'Qui ?', options: ['a', 'b'], votes: {} })));
+test('ATTAQUE : membre publie une vidéo dans un groupe entraîneur', () => assertFails(setDoc(doc(db('bob'), 'groups', 'gc', 'posts', 'x2'), { type: 'video', from: 'bob', fromName: 'bob', text: '', videoUrl: URL_OK, votes: {} })));
+test('ATTAQUE : poster dans un groupe sans en être membre', () => assertFails(setDoc(doc(db('eve'), 'groups', 'gn', 'posts', 'x3'), { type: 'msg', from: 'eve', fromName: 'eve', text: 'coucou', votes: {} })));
+test('ATTAQUE : poster au nom d\'un autre', () => assertFails(setDoc(doc(db('bob'), 'groups', 'gn', 'posts', 'x4'), { type: 'msg', from: 'alice', fromName: 'alice', text: 'faux', votes: {} })));
+test('ATTAQUE : vidéo hébergée n\'importe où', () => assertFails(setDoc(doc(db('bob'), 'groups', 'gn', 'posts', 'x5'), { type: 'video', from: 'bob', fromName: 'bob', text: '', videoUrl: 'https://site-douteux.example/v.mp4', votes: {} })));
+test('ATTAQUE : sondage avec une seule option', () => assertFails(setDoc(doc(db('alice'), 'groups', 'gc', 'posts', 'x6'), { type: 'poll', from: 'alice', fromName: 'alice', text: 'q', options: ['a'], votes: {} })));
+test('ATTAQUE : poster avec des votes déjà truqués', () => assertFails(setDoc(doc(db('alice'), 'groups', 'gc', 'posts', 'x7'), { type: 'poll', from: 'alice', fromName: 'alice', text: 'q', options: ['a', 'b'], votes: { bob: [0], eve: [0] } })));
+test('ATTAQUE : voter à la place d\'un autre', () => assertFails(updateDoc(doc(db('bob'), 'groups', 'gc', 'posts', 'poll1'), { 'votes.alice': [1] })));
+test('ATTAQUE : voter dans un sondage clos', () => assertFails(updateDoc(doc(db('bob'), 'groups', 'gc', 'posts', 'poll2'), { 'votes.bob': [0] })));
+test('ATTAQUE : voter sans être membre', () => assertFails(updateDoc(doc(db('eve'), 'groups', 'gc', 'posts', 'poll1'), { 'votes.eve': [0] })));
+test('ATTAQUE : voter pour trop d\'options', () => assertFails(updateDoc(doc(db('bob'), 'groups', 'gc', 'posts', 'poll1'), { 'votes.bob': [0, 1, 2, 3, 4, 5, 6] })));
+test('ATTAQUE : membre réécrit le texte d\'un sondage', () => assertFails(updateDoc(doc(db('bob'), 'groups', 'gc', 'posts', 'poll1'), { text: 'piraté' })));
+test('ATTAQUE : membre clôture le sondage du coach', () => assertFails(updateDoc(doc(db('bob'), 'groups', 'gc', 'posts', 'poll1'), { closed: true })));
+test('ATTAQUE : membre supprime le post du coach', () => assertFails(deleteDoc(doc(db('bob'), 'groups', 'gc', 'posts', 'poll1'))));
+test('OK : créer un groupe + son invitation', async () => {
+  const d = db('eve'); const b = writeBatch(d);
+  b.set(doc(d, 'groups', 'ok1'), GNEW);
+  b.set(doc(d, 'groupInvites', 'NEWcode0123456789abc'), { gid: 'ok1', by: 'eve', name: 'Mon groupe', kind: 'normal' });
+  await assertSucceeds(b.commit());
+});
+test('OK : lire un invitation avec le code', () => assertSucceeds(getDoc(doc(db('eve'), 'groupInvites', 'CODEcoach0123456789'))));
+test('OK : rejoindre avec un code valide', () => assertSucceeds(updateDoc(doc(db('eve'), 'groups', 'gn'), { memberIds: ['alice', 'bob', 'eve'], 'names.eve': 'eve', 'joined.eve': 'CODEnormal012345678' })));
+test('OK : lire mes groupes', () => assertSucceeds(getDocs(query(collection(db('bob'), 'groups'), where('memberIds', 'array-contains', 'bob')))));
+test('OK : le coach publie un sondage', () => assertSucceeds(setDoc(doc(db('alice'), 'groups', 'gc', 'posts', 'ok2'), { type: 'poll', from: 'alice', fromName: 'alice', text: 'Samedi ?', options: ['10h', '14h'], votes: {} })));
+test('OK : le coach publie une vidéo', () => assertSucceeds(setDoc(doc(db('alice'), 'groups', 'gc', 'posts', 'ok3'), { type: 'video', from: 'alice', fromName: 'alice', text: 'Revoir la défense', videoUrl: URL_OK, votes: {} })));
+test('OK : le coach publie une convocation', () => assertSucceeds(setDoc(doc(db('alice'), 'groups', 'gc', 'posts', 'ok4'), { type: 'event', from: 'alice', fromName: 'alice', text: 'Entraînement', when: later(48), loc: 'Gymnase', votes: {} })));
+test('OK : un membre écrit un message dans un groupe entraîneur', () => assertSucceeds(setDoc(doc(db('bob'), 'groups', 'gc', 'posts', 'ok5'), { type: 'msg', from: 'bob', fromName: 'bob', text: 'Présent !', votes: {} })));
+test('OK : un membre publie un sondage dans un groupe normal', () => assertSucceeds(setDoc(doc(db('bob'), 'groups', 'gn', 'posts', 'ok6'), { type: 'poll', from: 'bob', fromName: 'bob', text: 'Pizza ?', options: ['oui', 'non'], votes: {} })));
+test('OK : voter', () => assertSucceeds(updateDoc(doc(db('bob'), 'groups', 'gc', 'posts', 'poll1'), { 'votes.bob': [1] })));
+test('OK : le coach épingle et clôture', () => assertSucceeds(updateDoc(doc(db('alice'), 'groups', 'gc', 'posts', 'poll1'), { pinned: true, closed: true })));
+test('OK : le coach supprime le message d\'un membre', () => assertSucceeds(deleteDoc(doc(db('alice'), 'groups', 'gc', 'posts', 'msg1'))));
+test('OK : le créateur nomme un second coach', () => assertSucceeds(updateDoc(doc(db('alice'), 'groups', 'gc'), { coachIds: ['alice', 'bob'] })));
+test('OK : le créateur retire un membre', () => assertSucceeds(updateDoc(doc(db('alice'), 'groups', 'gc'), { memberIds: ['alice'], 'names.bob': deleteField() })));
+test('OK : un membre quitte le groupe', () => assertSucceeds(updateDoc(doc(db('bob'), 'groups', 'gn'), { memberIds: ['alice', 'eve'], 'names.bob': deleteField() })));
 
 /* ── Fichiers (Storage) ── */
 test('ATTAQUE : déposer un fichier au nom d\'un autre', () => assertFails(uploadBytes(ref(user('eve').storage(), 'posts/alice_1.jpg'), new Uint8Array([1, 2, 3]), { contentType: 'image/jpeg' })));

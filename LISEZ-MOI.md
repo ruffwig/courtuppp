@@ -1,3 +1,12 @@
+# CourtUp v13.11
+
+**Groupes (normal ou entraîneur)**
+- Nouvel onglet « Groupes » (Communauté + tuile d'accueil) : crée un groupe « normal » (tout le monde publie) ou « entraîneur » (le coach publie, les joueurs répondent et discutent).
+- Dans un groupe : messages, sondages (2 à 6 choix, plusieurs réponses possibles), vidéos, convocations avec Présent / Peut-être / Absent, annonces épinglées.
+- Outils coach : qui vient / qui n'a pas répondu, tirage des équipes, clôturer un sondage, épingler, nommer d'autres coachs, retirer un membre.
+- Invitation par lien / QR (`?g=…&c=…`), 60 membres max.
+- Règles Firestore : `groups`, `groups/{id}/posts`, `groupInvites` (45 tests dans l'émulateur). **Les règles ne sont actives qu'après publication sur main.**
+
 # CourtUp v13.10
 
 **Les 5 améliorations de la liste**
