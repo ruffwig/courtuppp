@@ -1,3 +1,12 @@
+# CourtUp v13.12
+
+**Nouvelle intro : le ballon devient le « o » de CourtUp**
+- Le ballon tombe dans le projecteur, s'écrase et rebondit deux fois, puis se pose à la place du « o ».
+- Au premier impact : onde de choc, les lettres jaillissent de chaque côté, le ballon tourne, le slogan apparaît.
+- Sortie : la caméra plonge dans le ballon, puis l'app apparaît.
+- 100 % CSS + SVG : plus de film vidéo ni de WebGL (intro légère, instantanée, nette sur tous les écrans). Le cache de l'ancien film est libéré sur les téléphones.
+- Aperçu : `outils/animations/intro-ballon-o-apercu.mp4`.
+
 # CourtUp v13.11.1
 
 **Bouton « Continuer avec Google » réactivé** (connexion et inscription). Google est bien activé dans Firebase et `ruffwig.github.io` est un domaine autorisé (vérifié). Apple reste masqué : pas encore configuré dans Firebase (il faut un compte Apple Developer).
