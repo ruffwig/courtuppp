@@ -123,6 +123,9 @@ test('ATTAQUE : proposer un terrain avec des coordonnées piégées', () => asse
 test('ATTAQUE : lire les signalements', () => assertFails(getDoc(doc(db('eve'), 'reports', 'r1'))));
 test('ATTAQUE : modifier les réglages de l\'app', () => assertFails(setDoc(doc(db('eve'), 'config', 'media'), { cloud: 'pirate', preset: 'x' })));
 test('OK : un admin lit les signalements', () => assertSucceeds(getDoc(doc(db('adm'), 'reports', 'r1'))));
+test('OK : lire les chiffres anonymes du widget sans compte', () => assertSucceeds(getDoc(doc(env.unauthenticatedContext().firestore(), 'publicStats', 'live'))));
+test('ATTAQUE : truquer les chiffres du widget', () => assertFails(setDoc(doc(db('eve'), 'publicStats', 'live'), { players: 999999 })));
+test('ATTAQUE : un admin écrit les chiffres à la main', () => assertFails(setDoc(doc(db('adm'), 'publicStats', 'live'), { players: 1 })));
 
 /* ── Fichiers (Storage) ── */
 test('ATTAQUE : déposer un fichier au nom d\'un autre', () => assertFails(uploadBytes(ref(user('eve').storage(), 'posts/alice_1.jpg'), new Uint8Array([1, 2, 3]), { contentType: 'image/jpeg' })));

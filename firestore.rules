@@ -302,6 +302,12 @@ service cloud.firestore {
       allow read: if signedIn();
       allow write: if isAdmin();
     }
+    // Chiffres d'activité anonymes (aucun nom, aucun id) pour le widget admin.
+    // Écrits uniquement par la tâche GitHub « Stats live » (compte de service, hors règles).
+    match /publicStats/{id} {
+      allow read: if true;
+      allow write: if false;
+    }
     // ── Anciennes collections (lecture seule) ──
     match /basket_news/{id} { allow read: if signedIn(); }
   }
