@@ -1,3 +1,7 @@
+# CourtUp v13.11.1
+
+**Bouton « Continuer avec Google » réactivé** (connexion et inscription). Google est bien activé dans Firebase et `ruffwig.github.io` est un domaine autorisé (vérifié). Apple reste masqué : pas encore configuré dans Firebase (il faut un compte Apple Developer).
+
 # CourtUp v13.11
 
 **Groupes (normal ou entraîneur)**

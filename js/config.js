@@ -19,7 +19,7 @@ window.CU_CONFIG = {
   // Rayon (mètres) pour considérer qu'un joueur est « sur le terrain »
   courtRadius: 120,
   // modes de connexion activés dans Firebase (Authentication → Sign-in method) : ajoute 'google' / 'apple' une fois activés
-  authProviders: [],
+  authProviders: ['google'],
   supportEmail: "courtupsocial@gmail.com",
   // Emails CourtUp (validation, mot de passe oublié) envoyés depuis courtupsocial@gmail.com avec le design CourtUp.
   // Colle ici l'adresse de l'application web Apps Script (voir outils/mailer/LISEZ-MOI.md). Vide = emails Firebase classiques.
