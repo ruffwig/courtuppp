@@ -1,3 +1,11 @@
+# CourtUp v13.11.2
+
+**Groupes : convocations dans l'agenda + équipes plus justes**
+- Convocation (entraînement / match) : bouton « Ajouter à mon agenda » pour tous les membres. Il télécharge un fichier `.ics` (2 h, rappel 1 h avant) que le téléphone ouvre dans Google Agenda, Calendrier iOS ou Outlook. Fabriqué dans l'app, sans service externe.
+- Tirage des équipes : vrai mélange au hasard (Fisher-Yates) au lieu d'un tri aléatoire biaisé.
+- Compteurs Présent / Peut-être / Absent, « Qui vient ? » et équipes : seuls les membres actuels comptent (un joueur retiré du groupe n'est plus compté présent).
+- Nouveaux tests sans émulateur : `node --test tests/groups.test.mjs` (7 tests).
+
 # CourtUp v13.11.1
 
 **Bouton « Continuer avec Google » réactivé** (connexion et inscription). Google est bien activé dans Firebase et `ruffwig.github.io` est un domaine autorisé (vérifié). Apple reste masqué : pas encore configuré dans Firebase (il faut un compte Apple Developer).

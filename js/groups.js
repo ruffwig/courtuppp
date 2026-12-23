@@ -9,7 +9,35 @@ let myGroups = [], groupsUnsub = null, openRoom = null;
 const rid = n => Array.from(crypto.getRandomValues(new Uint8Array(n)), b => 'abcdefghijkmnpqrstuvwxyz23456789'[b % 32]).join('');
 const isCoach = g => g && (g.ownerId === S.uid || (g.coachIds || []).includes(S.uid));
 const kindLabel = g => g.kind === 'coach' ? 'Entraîneur' : 'Groupe';
-const groupLink = g => `${location.origin}${location.pathname}?g=${encodeURIComponent(g.id)}&c=${encodeURIComponent(g.inviteCode)}`;
+/* Fonctions pures (testées dans tests/groups.test.mjs) */
+function shuffled(list, rnd = Math.random) { // Fisher-Yates : tirage au sort sans biais
+  const a = [...list];
+  for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(rnd() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; }
+  return a;
+}
+function rsvpIds(p, g, k) { // membres ACTUELS ayant répondu k ('y', 'm', 'n'), ou sans réponse si k est null
+  const v = p.votes || {};
+  return (g.memberIds || []).filter(u => k === null ? !v[u] : (v[u] || [])[0] === k);
+}
+function eventIcs(p, g, now = new Date()) { // convocation → fichier agenda .ics (2 h par défaut)
+  const w = !p.when ? null : p.when.toDate ? p.when.toDate() : new Date(p.when);
+  if (!w || isNaN(w)) return '';
+  const utc = d => d.toISOString().replace(/[-:]/g, '').replace(/\.\d{3}/, '');
+  const esc = s => String(s || '').replace(/\\/g, '\\\\').replace(/;/g, '\\;').replace(/,/g, '\\,').replace(/\r?\n/g, '\\n');
+  const lines = ['BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//CourtUp//Groupes//FR', 'CALSCALE:GREGORIAN', 'METHOD:PUBLISH', 'BEGIN:VEVENT',
+    `UID:${p.id}-${g.id}@courtup`, `DTSTAMP:${utc(now)}`, `DTSTART:${utc(w)}`, `DTEND:${utc(new Date(+w + 2 * 3600e3))}`,
+    `SUMMARY:${esc(p.text)}`, ...(p.loc ? [`LOCATION:${esc(p.loc)}`] : []), `DESCRIPTION:${esc(`Convocation du groupe « ${g.name} » sur CourtUp`)}`,
+    'BEGIN:VALARM', 'ACTION:DISPLAY', 'TRIGGER:-PT1H', `DESCRIPTION:${esc(p.text)}`, 'END:VALARM', 'END:VEVENT', 'END:VCALENDAR'];
+  return lines.join('\r\n') + '\r\n';
+}
+function downloadIcs(p, g) {
+  const ics = eventIcs(p, g); if (!ics) return toast('Date manquante', 'ℹ️');
+  const url = URL.createObjectURL(new Blob([ics], { type: 'text/calendar;charset=utf-8' }));
+  const a = document.createElement('a'); a.href = url; a.download = 'courtup-' + (p.text || 'convocation').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 40) + '.ics';
+  document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(url), 4000);
+  toast('Ouvre le fichier pour l\'ajouter à ton agenda', '📅');
+}
+const groupLink = g =>`${location.origin}${location.pathname}?g=${encodeURIComponent(g.id)}&c=${encodeURIComponent(g.inviteCode)}`;
 
 function listenGroups() {
   if (groupsUnsub || S.isGuest) return;
@@ -120,11 +148,12 @@ function openGroup(id) {
         <small class="gp-meta">${esc(plural(nVotes, 'vote'))}${p.multi ? ' · plusieurs choix' : ''}${p.closed ? ' · terminé' : ''}</small>`;
     }
     if (p.type === 'event') {
-      const y = Object.entries(votes).filter(([, v]) => (v || [])[0] === 'y').map(([u]) => u), n = Object.entries(votes).filter(([, v]) => (v || [])[0] === 'n').length, m = Object.entries(votes).filter(([, v]) => (v || [])[0] === 'm').length;
-      const pending = (g.memberIds || []).filter(u => !votes[u]), my = (votes[S.uid] || [])[0];
+      const y = rsvpIds(p, g, 'y'), n = rsvpIds(p, g, 'n').length, m = rsvpIds(p, g, 'm').length;
+      const pending = rsvpIds(p, g, null), my = (votes[S.uid] || [])[0];
       body = `<div class="gp-event"><b>${esc(p.text)}</b><span><i class="fa-regular fa-clock"></i> ${esc(when(p))}</span>${p.loc ? `<span><i class="fa-solid fa-location-dot"></i> ${esc(p.loc)}</span>` : ''}</div>
         <div class="gp-rsvp">${[['y', 'Présent'], ['m', 'Peut-être'], ['n', 'Absent']].map(([k, l]) => `<button class="chip ${my === k ? 'active' : ''}" data-g="rsvp" data-id="${esc(p.id)}" data-k="${k}" ${p.closed ? 'disabled' : ''}>${l}</button>`).join('')}</div>
         <small class="gp-meta">${y.length} présent${y.length > 1 ? 's' : ''} · ${m} peut-être · ${n} absent${n > 1 ? 's' : ''} · ${pending.length} sans réponse</small>
+        <div class="gp-coachbar"><button class="btn btn-ghost btn-xs" data-g="ics" data-id="${esc(p.id)}"><i class="fa-regular fa-calendar-plus"></i> Ajouter à mon agenda</button></div>
         ${coach() ? `<div class="gp-coachbar"><button class="btn btn-ghost btn-xs" data-g="who" data-id="${esc(p.id)}"><i class="fa-solid fa-list-check"></i> Qui vient ?</button>${y.length >= 4 ? `<button class="btn btn-ghost btn-xs" data-g="teams" data-id="${esc(p.id)}"><i class="fa-solid fa-shuffle"></i> Faire les équipes</button>` : ''}</div>` : ''}`;
     }
     return `<article class="gp gp-${p.type} ${p.pinned ? 'pinned' : ''} ${mine ? 'mine' : ''}">${p.pinned ? '<span class="gp-pinned"><i class="fa-solid fa-thumbtack"></i> Épinglé</span>' : ''}${by}${body}</article>`;
@@ -150,6 +179,7 @@ function openGroup(id) {
       if (k === 'plus') return plusSheet();
       if (k === 'vote' && post) { const i = +b.dataset.i, cur = (post.votes || {})[S.uid] || []; const next = post.multi ? (cur.includes(i) ? cur.filter(x => x !== i) : [...cur, i]) : (cur.includes(i) ? [] : [i]); haptic(8); return db.collection('groups').doc(id).collection('posts').doc(post.id).update({ ['votes.' + S.uid]: next }); }
       if (k === 'rsvp' && post) { haptic(8); return db.collection('groups').doc(id).collection('posts').doc(post.id).update({ ['votes.' + S.uid]: [b.dataset.k] }); }
+      if (k === 'ics' && post) return downloadIcs(post, g);
       if (k === 'who' && post) return whoSheet(post);
       if (k === 'teams' && post) return teamsSheet(post);
       if (k === 'more' && post) return moreSheet(post);
@@ -198,15 +228,15 @@ function openGroup(id) {
   }
   /* coach : qui vient, équipes tirées au sort, options d'un post */
   function whoSheet(p) {
-    const v = p.votes || {}, by = k => (g.memberIds || []).filter(u => (v[u] || [])[0] === k).map(nameOf), no = (g.memberIds || []).filter(u => !v[u]).map(nameOf);
+    const by = k => rsvpIds(p, g, k).map(nameOf), no = by(null);
     const sec = (t, a) => `<div class="onb-label">${t} (${a.length})</div><p class="gp-names">${a.length ? a.map(esc).join(', ') : '—'}</p>`;
     sheet({ title: p.text, body: sec('Présents', by('y')) + sec('Peut-être', by('m')) + sec('Absents', by('n')) + sec('Sans réponse', no) });
   }
   function teamsSheet(p) {
-    const y = Object.entries(p.votes || {}).filter(([, v]) => (v || [])[0] === 'y').map(([u]) => nameOf(u));
+    const y = rsvpIds(p, g, 'y').map(nameOf);
     let n = 2; const s = sheet({ title: 'Faire les équipes', body: `<p class="muted-sm">${y.length} présents. Tirage au sort équilibré en nombre.</p><div class="seg" id="tm-n">${[2, 3, 4].map(k => `<button class="seg-btn ${k === 2 ? 'active' : ''}" data-n="${k}">${k} équipes</button>`).join('')}</div><div id="tm-out"></div>`, foot: '<button class="btn btn-ball btn-block" id="tm-post">Publier dans le groupe</button>' });
     let res = [];
-    const roll = () => { const a = [...y].sort(() => Math.random() - .5); res = Array.from({ length: n }, () => []); a.forEach((x, i) => res[i % n].push(x)); $('#tm-out', s.el).innerHTML = res.map((t, i) => `<div class="onb-label">Équipe ${i + 1}</div><p class="gp-names">${t.map(esc).join(', ')}</p>`).join('') + '<button class="btn btn-ghost btn-sm" id="tm-re" type="button"><i class="fa-solid fa-shuffle"></i> Retirer au sort</button>'; $('#tm-re', s.el).onclick = roll; };
+    const roll = () => { const a = shuffled(y); res = Array.from({ length: n }, () => []); a.forEach((x, i) => res[i % n].push(x)); $('#tm-out', s.el).innerHTML = res.map((t, i) => `<div class="onb-label">Équipe ${i + 1}</div><p class="gp-names">${t.map(esc).join(', ')}</p>`).join('') + '<button class="btn btn-ghost btn-sm" id="tm-re" type="button"><i class="fa-solid fa-shuffle"></i> Retirer au sort</button>'; $('#tm-re', s.el).onclick = roll; };
     roll();
     $('#tm-n', s.el).onclick = e => { const b = e.target.closest('[data-n]'); if (!b) return; n = +b.dataset.n; $$('#tm-n .seg-btn', s.el).forEach(x => x.classList.toggle('active', x === b)); roll(); };
     $('#tm-post', s.el).onclick = async ev => { btnBusy(ev.currentTarget, true, 'Publication…'); try { await mk('note', { text: `Équipes — ${p.text}\n` + res.map((t, i) => `Équipe ${i + 1} : ${t.join(', ')}`).join('\n'), data: {} }); s.close(); toast('Équipes publiées', '✅'); } catch (e) { btnBusy(ev.currentTarget, false); toastErr('Non publié', e); } };
@@ -240,7 +270,6 @@ function inviteSheet(g) {
 }
 function membersSheet(g) {
   const owner = g.ownerId === S.uid, rows = () => (g.memberIds || []).map(u => {
-    const c = isCoach({ ...g, ownerId: g.ownerId, coachIds: g.coachIds }) && false;
     const co = u === g.ownerId || (g.coachIds || []).includes(u);
     return `<div class="row"><div class="row-main"><b>${esc((g.names || {})[u] || 'Joueur')}${u === S.uid ? ' (moi)' : ''}</b><small>${u === g.ownerId ? 'Créateur' : co ? 'Coach' : 'Membre'}</small></div>
       ${owner && u !== S.uid ? `<button class="btn btn-ghost btn-xs" data-m="coach" data-u="${esc(u)}">${co ? 'Retirer coach' : 'Nommer coach'}</button><button class="btn btn-ghost btn-xs" data-m="kick" data-u="${esc(u)}">Retirer</button>` : ''}</div>`; }).join('');
