@@ -1,3 +1,12 @@
+# CourtUp v13.11.3
+
+**Rappels des convocations de groupe**
+- La veille (dans les 24 h) : les membres qui n'ont pas répondu reçoivent « Entraînement demain 19 h : tu viens ? ».
+- 1 h avant : rappel aux membres « Présent » ou « Peut-être » (comme pour les matchs).
+- Coach : dans « Qui vient ? », bouton « Relancer les sans réponse » : un message dans le groupe cite les membres sans réponse (1 fois par jour et par convocation).
+- Nouveau module `js/rappels.js` chargé après la connexion ; aucune règle Firestore modifiée. Tests : `node --test tests/rappels.test.mjs`.
+- Numéro 13.11.3 : la PR #3 (agenda) utilise déjà 13.11.2.
+
 # CourtUp v13.11.1
 
 **Bouton « Continuer avec Google » réactivé** (connexion et inscription). Google est bien activé dans Firebase et `ruffwig.github.io` est un domaine autorisé (vérifié). Apple reste masqué : pas encore configuré dans Firebase (il faut un compte Apple Developer).

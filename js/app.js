@@ -24,6 +24,7 @@ function startApp() {
   startAdmin();
 
   if (!S.isGuest) {
+    setTimeout(() => need('rappels').then(() => startGroupReminders()).catch(e => console.warn(e)), 4000); // rappels des convocations de groupe
     setInterval(() => { if (!document.hidden && Date.now() - lastPresenceAt > 8 * 60000) publishPresence(); }, 60 * 1000);
   }
   // relance la géoloc si déjà autorisée (sans redemander)

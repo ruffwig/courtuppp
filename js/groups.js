@@ -200,7 +200,10 @@ function openGroup(id) {
   function whoSheet(p) {
     const v = p.votes || {}, by = k => (g.memberIds || []).filter(u => (v[u] || [])[0] === k).map(nameOf), no = (g.memberIds || []).filter(u => !v[u]).map(nameOf);
     const sec = (t, a) => `<div class="onb-label">${t} (${a.length})</div><p class="gp-names">${a.length ? a.map(esc).join(', ') : '—'}</p>`;
-    sheet({ title: p.text, body: sec('Présents', by('y')) + sec('Peut-être', by('m')) + sec('Absents', by('n')) + sec('Sans réponse', no) });
+    const ws = sheet({ title: p.text, body: sec('Présents', by('y')) + sec('Peut-être', by('m')) + sec('Absents', by('n')) + sec('Sans réponse', no),
+      foot: no.length && !p.closed ? `<button class="btn btn-ball btn-block" id="who-rel"><i class="fa-solid fa-bullhorn"></i> Relancer les ${no.length} sans réponse</button>` : '' });
+    const rb = $('#who-rel', ws.el);
+    if (rb) rb.onclick = async ev => { btnBusy(ev.currentTarget, true, 'Envoi…'); try { await need('rappels'); if (await relanceSansReponse(g, p, no, when(p))) ws.close(); else btnBusy(ev.currentTarget, false); } catch (e) { btnBusy(ev.currentTarget, false); toastErr('Relance non envoyée', e); } };
   }
   function teamsSheet(p) {
     const y = Object.entries(p.votes || {}).filter(([, v]) => (v || [])[0] === 'y').map(([u]) => nameOf(u));
