@@ -1,3 +1,11 @@
+# CourtUp v13.11.4
+
+**Pluie des prochaines heures sur la fiche terrain**
+- Terrains en plein air : bandeau sous les tuiles « Sec jusqu'à 22 h au moins », « Pluie probable vers 18 h (70 %) » ou « Pluie en ce moment, accalmie vers 19 h » (6 prochaines heures, Open-Meteo, gratuit et sans clé).
+- Rien pour les gymnases ; si la prévision n'arrive pas (hors ligne), le bandeau reste caché.
+- Nouveau module `js/pluie.js` (prévision gardée 15 min par zone), tests : `node --test tests/pluie.test.mjs`.
+- Version 13.11.4 (les PR #3 et #4 utilisent 13.11.2 et 13.11.3).
+
 # CourtUp v13.11.1
 
 **Bouton « Continuer avec Google » réactivé** (connexion et inscription). Google est bien activé dans Firebase et `ruffwig.github.io` est un domaine autorisé (vérifié). Apple reste masqué : pas encore configuré dans Firebase (il faut un compte Apple Developer).
