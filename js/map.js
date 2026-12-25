@@ -440,6 +440,7 @@ function openCourt(id) {
   courtSheet.courtId = id;
   fillCourtSheet(t);
   fetchWeather(t.lat, t.lng).then(w => { const el = $('#pop-weather'); if (el && w) el.innerHTML = `<span class="pt-ico">${w.ico}</span><div><b>${w.t}°C</b><small>${esc(w.label)}</small></div>`; });
+  if (typeof loadCourtRain === 'function') loadCourtRain(t);
   courtAddress(t).then(a => { const el = $('#pop-addr-txt'); if (el && a) el.textContent = a; });
 }
 window.openCourt = openCourt;
@@ -498,6 +499,7 @@ function fillCourtSheet(t) {
       <div class="pop-tile" id="pop-weather"><span class="pt-ico">⛅</span><div><b>—</b><small>Météo</small></div></div>
       <div class="pop-tile"><span class="pt-ico"><i class="fa-solid fa-table-cells-large"></i></span><div><b>${esc(t.sol || 'Terrain')}</b><small>${esc(t.type || 'Extérieur')}</small></div></div>
     </div>
+    ${typeof courtRainHTML === 'function' ? courtRainHTML(t) : ''}
     <div class="live-banner ${here.length ? 'on' : ''}">
       <span class="live-dot ${here.length ? '' : 'off'}"></span>
       <div style="flex:1"><b>${here.length ? plural(here.length, 'joueur') + ' sur le terrain en ce moment' : 'Aucun joueur CourtUp sur le terrain'}</b><small>${here.length ? 'Utilisateurs CourtUp présents (localisation ou check-in)' : 'Fais un check-in pour prévenir les autres'}</small></div>
