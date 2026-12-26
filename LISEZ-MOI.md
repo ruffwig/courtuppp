@@ -1,3 +1,9 @@
+# CourtUp v13.11.5
+
+**« Inviter un pote » mène à ton profil**
+- Le lien partagé par « Inviter un pote » (accueil, fin de l'onboarding) contient maintenant ton profil (`?u=…`) et ton pseudo dans le message : ton pote arrive sur ta fiche juste après son inscription et peut te suivre ou t'écrire tout de suite.
+- Sans compte connecté, le lien reste celui de l'app. Aucune règle Firestore modifiée. Première brique du parrainage « Ramène ton 3e ».
+
 # CourtUp v13.11.1
 
 **Bouton « Continuer avec Google » réactivé** (connexion et inscription). Google est bien activé dans Firebase et `ruffwig.github.io` est un domaine autorisé (vérifié). Apple reste masqué : pas encore configuré dans Firebase (il faut un compte Apple Developer).
