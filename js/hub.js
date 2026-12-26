@@ -129,8 +129,10 @@ function listenCheckins() {
 /* ───────── Navigation des raccourcis ───────── */
 A.hubCourt = el => openCourtById(el.dataset.id);
 // invitation : plus il y a de joueurs, plus la carte est vivante
+// le lien porte ton profil (?u=) : ton pote tombe sur ta fiche après son inscription et peut te suivre tout de suite
+const inviteUrl = uid => location.origin + location.pathname + (uid ? '?u=' + encodeURIComponent(uid) : '');
 A.inviteFriends = async () => {
-  const url = location.origin + location.pathname, text = 'Rejoins-moi sur CourtUp : trouve un terrain, lance un match, monte ta cote 🏀';
+  const url = inviteUrl(S.uid), who = S.name ? ' (' + S.name + ')' : '', text = 'Rejoins-moi sur CourtUp' + who + ' : trouve un terrain, lance un match, monte ta cote 🏀';
   try {
     if (navigator.share) await navigator.share({ title: 'CourtUp', text, url });
     else { await navigator.clipboard.writeText(text + ' ' + url); toast("Lien d'invitation copié", '📋'); }
