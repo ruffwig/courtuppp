@@ -1,3 +1,11 @@
+# CourtUp v13.11.6
+
+**Page publique « Trouver un terrain de basket près de chez toi »** (`terrains-de-basket.html`, référencement Google)
+- Jusqu'ici, Google ne voyait de CourtUp que l'écran de connexion : aucune page à texte sur la recherche « terrain de basket près de moi ».
+- Nouvelle page lisible sans compte : ce que fait l'appli (carte, joueurs présents, matchs, état du terrain, cote, groupes), 3 étapes pour commencer, 5 questions fréquentes, boutons vers l'appli.
+- Données structurées (WebApplication gratuite + FAQ) pour les résultats enrichis ; page ajoutée au `sitemap.xml` et liée depuis l'écran de connexion.
+- Aucun chiffre ni avis inventé ; seules des fonctions réellement présentes sont décrites. Première étape avant des pages par ville.
+
 # CourtUp v13.11.1
 
 **Bouton « Continuer avec Google » réactivé** (connexion et inscription). Google est bien activé dans Firebase et `ruffwig.github.io` est un domaine autorisé (vérifié). Apple reste masqué : pas encore configuré dans Firebase (il faut un compte Apple Developer).
